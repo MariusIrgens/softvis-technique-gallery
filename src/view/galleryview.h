@@ -26,8 +26,14 @@ public:
     /*! Returns the library rows in the visible result set. */
     QList<int> results() const;
 
-    /*! Finds techniques containing a clicked label. */
-    void search(const QString &text);
+    /*! Restricts results to techniques carrying the chosen term. */
+    void filterTag(const QString &category, const QString &id);
+
+    /*! Refreshes new cards while keeping the visible result and scroll position. */
+    void appendResults();
+
+    /*! Shows the import control only when the library can receive new files. */
+    void setBusy(bool busy);
 
 signals:
     /*! Requests the detail page for a library row. */
@@ -35,6 +41,12 @@ signals:
 
     /*! Requests a sample in an empty library or a retry after a failed open. */
     void emptyAction();
+
+    /*! Requests the PDF or directory picker. */
+    void importRequested(bool directory);
+
+    /*! Opens the list of papers and active jobs. */
+    void papersRequested();
 
 protected:
     /*! Fits whole cards across the window as its size changes. */
@@ -46,6 +58,11 @@ private:
 
     const GalleryLibrary &m_library;
     QPushButton *m_location;
+    QPushButton *m_import;
+    QPushButton *m_papers;
+    QPushButton *m_tag;
+    QString m_category;
+    QString m_term;
     QLineEdit *m_query;
     QLabel *m_count;
     QSlider *m_size;

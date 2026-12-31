@@ -20,6 +20,15 @@ public:
     /*! Installs the bundled sample in an empty library on request. */
     bool addSample();
 
+    /*! Indexes an atomically published paper without changing existing row numbers. */
+    bool appendPublished(const QString &id);
+
+    /*! Resolves the source PDF in the selected technique's paper directory. */
+    QString sourcePdf(int row) const;
+
+    /*! Returns the local preference directory shared by installed and development builds. */
+    QString settingsFolder() const;
+
     /*! Returns the directory where the demonstration library belongs. */
     QString sampleFolder() const;
 

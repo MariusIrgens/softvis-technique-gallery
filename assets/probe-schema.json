@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "panels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "region": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "region"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "panels"
+  ],
+  "additionalProperties": false
+}

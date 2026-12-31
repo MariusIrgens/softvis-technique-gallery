@@ -1,0 +1,317 @@
+{
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer"
+    },
+    "vocabularyRevision": {
+      "type": "integer"
+    },
+    "pagesExamined": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "paper": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "venue": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "authors",
+        "venue",
+        "year"
+      ],
+      "additionalProperties": false
+    },
+    "figures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "region": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "page",
+          "label",
+          "caption",
+          "region"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "techniques": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "componentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "figureIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverId": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "how": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "object",
+            "properties": {
+              "domain": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "datasetType": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "source": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "attributes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "actionTarget": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "generalization": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "marks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "facet": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "manipulate": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reduce": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "domain",
+              "datasetType",
+              "source",
+              "attributes",
+              "actionTarget",
+              "generalization",
+              "marks",
+              "channels",
+              "facet",
+              "manipulate",
+              "reduce"
+            ],
+            "additionalProperties": false
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer"
+                },
+                "section": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "page",
+                "section"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "componentIds",
+          "figureIds",
+          "coverId",
+          "what",
+          "why",
+          "how",
+          "tags",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "proposals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "techniqueId": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "techniqueId",
+          "category",
+          "label",
+          "page",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reviewIssues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "noTechniqueReason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "vocabularyRevision",
+    "pagesExamined",
+    "paper",
+    "figures",
+    "techniques",
+    "proposals",
+    "reviewIssues",
+    "noTechniqueReason"
+  ],
+  "additionalProperties": false
+}

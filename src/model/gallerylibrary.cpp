@@ -234,6 +234,38 @@ bool GalleryLibrary::addSample()
     return true;
 }
 
+bool GalleryLibrary::appendPublished(const QString &id)
+{
+    if (!m_lock || id.isEmpty() || id.contains('/') || id == "." || id == "..")
+        return fail(QStringLiteral("Invalid paper location."));
+    for (const auto &existing : std::as_const(m_documents)) {
+        if (existing.value("paperId") == id)
+            return true;
+    }
+    const auto doc = read(m_root + "/papers/" + id + "/paper.json");
+    if (doc.isEmpty() || !validatePaper(m_root, id, doc, m_vocabulary))
+        return false;
+    const auto entries = doc.value("techniques").toArray();
+    for (int i = 0; i < entries.size(); ++i)
+        m_rows.append({int(m_documents.size()), i});
+    m_documents.append(doc);
+    return true;
+}
+
+QString GalleryLibrary::sourcePdf(int row) const
+{
+    const auto doc = m_documents.at(m_rows.at(row).first);
+    if (doc.value("sample").toBool())
+        return {};
+    const auto path = m_root + "/papers/" + doc.value("paperId").toString() + "/paper.pdf";
+    return QFileInfo(path).isSymLink() ? QString{} : path;
+}
+
+QString GalleryLibrary::settingsFolder() const
+{
+    return m_settings;
+}
+
 QString GalleryLibrary::folder() const
 {
     return m_root;

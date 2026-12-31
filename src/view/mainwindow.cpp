@@ -1,13 +1,21 @@
 #include "mainwindow.h"
+#include "codexdialog.h"
 #include "gallerystyle.h"
 #include "galleryview.h"
+#include "model/paperstore.h"
+#include "papersdialog.h"
 #include "techniquedetail.h"
 
 #include <QDesktopServices>
+#include <QDragEnterEvent>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMimeData>
+#include <QPushButton>
 #include <QStackedWidget>
+#include <QStatusBar>
 #include <QUrl>
 
 /*!
@@ -25,15 +33,16 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
     setMinimumSize(795, 545);
     resize(1100, 750);
     setStyleSheet(GalleryStyle::sheet());
+    setAcceptDrops(true);
     auto *file = menuBar()->addMenu(tr("&File"));
-    file->addAction(tr("Create Library…"), QKeySequence::New, this, [this] { chooseLibrary(true); });
-    file->addAction(tr("Open Library…"), QKeySequence::Open, this, [this] { chooseLibrary(false); });
+    m_switches << file->addAction(tr("Create Library…"), QKeySequence::New, this, [this] { chooseLibrary(true); });
+    m_switches << file->addAction(tr("Open Library…"), QKeySequence::Open, this, [this] { chooseLibrary(false); });
     m_reveal = file->addAction(tr("Show Library Folder"), this, [this] {
         if (!QDesktopServices::openUrl(QUrl::fromLocalFile(m_library.folder())))
             QMessageBox::warning(this, tr("Could not show folder"), m_library.folder());
     });
     file->addSeparator();
-    file->addAction(tr("Open Sample Library"), this, [this] {
+    m_switches << file->addAction(tr("Open Sample Library"), this, [this] {
         if (m_library.open(m_library.sampleFolder()))
             showLibrary();
         else
@@ -43,6 +52,41 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
     m_pages = new QStackedWidget;
     setCentralWidget(m_pages);
     m_gallery = new GalleryView(m_library, file);
+    file->addSeparator();
+    m_imports << file->addAction(tr("Import PDFs…"), QKeySequence("Ctrl+I"), this, [this] { pickSources(false); });
+    m_imports << file->addAction(tr("Import Folder…"), this, [this] { pickSources(true); });
+    m_papers = file->addAction(tr("Papers and Processing…"), this, &MainWindow::showPapers);
+    auto *codex = menuBar()->addMenu(tr("Codex"));
+    for (const bool probe : {false, true}) {
+        auto *action = codex->addAction(probe ? tr("Test connection…") : tr("Settings…"));
+        action->setMenuRole(QAction::NoRole);
+        connect(action, &QAction::triggered, this, [this, probe] {
+            CodexDialog dialog(m_library.settingsFolder(), probe, this);
+            dialog.exec();
+        });
+    }
+    m_progress = GalleryStyle::button({}, "quiet");
+    m_progress->setAccessibleName(tr("Processing details"));
+    statusBar()->addWidget(m_progress, 1);
+    statusBar()->hide();
+    connect(m_progress, &QPushButton::clicked, this, &MainWindow::showPapers);
+    connect(m_gallery, &GalleryView::importRequested, this, &MainWindow::pickSources);
+    connect(m_gallery, &GalleryView::papersRequested, this, &MainWindow::showPapers);
+    connect(&m_queue, &ImportQueue::progress, this, &MainWindow::setProgress);
+    connect(&m_queue, &ImportQueue::published, this, [this](const QString &root, const QString &id) {
+        if (root != m_library.folder())
+            return;
+        if (m_library.appendPublished(id))
+            m_gallery->appendResults();
+        else
+            QMessageBox::warning(this, tr("Cannot index paper"), m_library.error());
+    });
+    connect(&m_queue, &ImportQueue::result, this, [this](bool, const QString &text) { setProgress(text); });
+    connect(&m_queue, &QThread::finished, this, [this] {
+        for (auto *action : m_switches + m_imports)
+            action->setEnabled(true);
+        m_gallery->setBusy(false);
+    });
     m_detail = new TechniqueDetail(m_library);
     m_pages->addWidget(m_gallery);
     m_pages->addWidget(m_detail);
@@ -55,10 +99,9 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
         m_pages->setCurrentWidget(m_gallery);
         m_gallery->refresh(row);
     });
-    connect(m_detail, &TechniqueDetail::tagRequested, this, [this](const QString &label) {
+    connect(m_detail, &TechniqueDetail::tagRequested, this, [this](const QString &category, const QString &id) {
         m_pages->setCurrentWidget(m_gallery);
-        m_gallery->search(label);
-        m_gallery->refresh(-1);
+        m_gallery->filterTag(category, id);
     });
     m_library.restore();
     showLibrary();
@@ -80,8 +123,19 @@ void MainWindow::chooseLibrary(bool create)
 void MainWindow::showLibrary()
 {
     m_reveal->setEnabled(!m_library.folder().isEmpty());
+    m_papers->setEnabled(m_reveal->isEnabled());
+    for (auto *action : std::as_const(m_imports))
+        action->setEnabled(m_reveal->isEnabled() && !m_queue.isRunning());
+    setProgress({});
+    for (const auto &record : PaperStore(m_library.folder()).records()) {
+        if (record.value("pending").toBool()) {
+            setProgress(tr("Unfinished imports · Open Papers to review or resume"));
+            break;
+        }
+    }
     m_pages->setCurrentWidget(m_gallery);
     m_gallery->reload();
+    m_gallery->setBusy(m_queue.isRunning());
 }
 
 void MainWindow::handleEmpty()
@@ -91,4 +145,95 @@ void MainWindow::handleEmpty()
     else if (!m_library.addSample())
         QMessageBox::warning(this, tr("Could not add sample"), m_library.error());
     showLibrary();
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (m_queue.isRunning() || m_library.folder().isEmpty())
+        return;
+    for (const auto &url : event->mimeData()->urls()) {
+        const QFileInfo file(url.toLocalFile());
+        if (url.isLocalFile() && (file.isDir() || !file.suffix().compare("pdf", Qt::CaseInsensitive))) {
+            event->acceptProposedAction();
+            return;
+        }
+    }
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    QStringList paths;
+    for (const auto &url : event->mimeData()->urls()) {
+        if (url.isLocalFile())
+            paths << url.toLocalFile();
+    }
+    if (!paths.isEmpty()) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        startImport(paths);
+    }
+}
+
+void MainWindow::pickSources(bool directory)
+{
+    QStringList paths;
+    if (directory) {
+        const auto path = QFileDialog::getExistingDirectory(this, tr("Import a folder of PDFs"));
+        if (!path.isEmpty())
+            paths << path;
+    } else {
+        paths = QFileDialog::getOpenFileNames(this, tr("Import papers"), {}, tr("PDF files (*.pdf *.PDF)"));
+    }
+    if (!paths.isEmpty())
+        startImport(paths);
+}
+
+void MainWindow::startImport(const QStringList &paths, const QStringList &jobs)
+{
+    if (m_queue.isRunning() || m_library.folder().isEmpty())
+        return;
+    const auto root = m_library.folder();
+    const auto settings = CodexSettings::load(m_library.settingsFolder());
+    bool sends = !paths.isEmpty();
+    for (const auto &id : jobs) {
+        if (!QFileInfo::exists(PaperStore(root).job(id) + "/reply.json"))
+            sends = true;
+    }
+    if (sends) {
+        QMessageBox consent(this);
+        consent.setWindowTitle(tr("Import papers"));
+        consent.setTextFormat(Qt::PlainText);
+        consent.setText(paths.isEmpty() ? tr("Resume extraction for the selected papers?")
+                        : tr("Import %1 into %2?").arg(paths.size() > 1 ? tr("%1 selected items").arg(paths.size())
+                          : QFileInfo(paths.first()).fileName(), QFileInfo(root).fileName()));
+        consent.setInformativeText(tr("All PDFs in selected folders and subfolders will be included. "
+                                      "The app saves a local copy and sends each new paper’s page text and images, "
+                                      "the active vocabulary and extraction rules to Codex using your signed-in CLI. "
+                                      "Your notes and other library records stay local."));
+        consent.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
+        consent.setDefaultButton(QMessageBox::Cancel);
+        consent.button(QMessageBox::Ok)->setText(tr("Continue"));
+        if (consent.exec() != QMessageBox::Ok)
+            return;
+    }
+    for (auto *action : m_switches + m_imports)
+        action->setEnabled(false);
+    m_gallery->setBusy(true);
+    setProgress(tr("Preparing import…"));
+    m_queue.startImport(root, settings, paths, jobs, sends);
+}
+
+void MainWindow::showPapers()
+{
+    PapersDialog dialog(m_library.folder(), m_queue, m_progress->toolTip(), this);
+    if (dialog.exec() == QDialog::Accepted && !dialog.retryIds().isEmpty())
+        startImport({}, dialog.retryIds());
+}
+
+void MainWindow::setProgress(const QString &message)
+{
+    m_progress->setToolTip(message);
+    const auto text = fontMetrics().elidedText(message.section('\n', 0, 0), Qt::ElideMiddle, width() - 180);
+    m_progress->setText(QString(text).replace("&", "&&") + tr("    ·    View papers →"));
+    statusBar()->setVisible(!message.isEmpty());
 }

@@ -34,6 +34,8 @@ QString GalleryStyle::sheet()
     QPushButton:focus, QLineEdit:focus, QPlainTextEdit:focus, QListWidget:focus { border-color: #078980; }
     QPushButton:disabled { color: #8999a7; background: #f5f7f8; border-color: #e6edf1; }
     QPushButton#primary { color: white; background: #06756e; border-color: #06756e; padding: 8px 15px; }
+    QPushButton#primary:disabled { background: #809d9c; }
+    QPushButton#primary::menu-indicator { width: 0; height: 0; }
     QPushButton#primary:hover { background: #075e5a; }
     QPushButton#primary:focus { border-color: #0f433f; }
     QPushButton#quiet { color: #086e68; background: transparent; border-color: transparent; padding: 4px 6px; }

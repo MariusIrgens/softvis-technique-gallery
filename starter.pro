@@ -1,4 +1,4 @@
-QT += widgets pdf pdfwidgets
+QT += widgets pdf pdfwidgets network concurrent
 CONFIG += c++17
 TARGET = technique-gallery
 
@@ -12,6 +12,8 @@ APP_ICON_PNG =
 equals(VISUAL_FIRST_ACTION, package) {
     CONFIG -= debug
     CONFIG += release
+    # macdeployqt also copies the image format plugin from Homebrew's separate Qt SVG keg.
+    macx:qtHaveModule(svg): QT += svg
 }
 
 DESTDIR = $$quote($$OUT_PWD/app)
@@ -27,6 +29,21 @@ RESOURCES += assets/gallery.qrc
 
 SOURCES += \
     src/view/main.cpp \
+    src/model/reviewendpoint.cpp \
+    src/model/reviewtools.cpp \
+    src/model/mcpserver.cpp \
+    src/model/paperreview.cpp \
+    src/model/reviewserver.cpp \
+    src/view/reviewbar.cpp \
+    src/model/codexsettings.cpp \
+    src/model/codexcatalog.cpp \
+    src/model/codexrequest.cpp \
+    src/model/extractioncontract.cpp \
+    src/model/paperstore.cpp \
+    src/model/importqueue.cpp \
+    src/view/codexdialog.cpp \
+    src/view/papersdialog.cpp \
+    src/view/pdfviewer.cpp \
     src/model/gallerylibrary.cpp \
     src/model/vocabulary.cpp \
     src/view/canvasview.cpp \
@@ -38,6 +55,21 @@ SOURCES += \
     src/view/techniqueeditor.cpp
 
 HEADERS += \
+    src/model/reviewendpoint.h \
+    src/model/reviewtools.h \
+    src/model/mcpserver.h \
+    src/model/paperreview.h \
+    src/model/reviewserver.h \
+    src/view/reviewbar.h \
+    src/model/codexsettings.h \
+    src/model/codexcatalog.h \
+    src/model/codexrequest.h \
+    src/model/extractioncontract.h \
+    src/model/paperstore.h \
+    src/model/importqueue.h \
+    src/view/codexdialog.h \
+    src/view/papersdialog.h \
+    src/view/pdfviewer.h \
     src/model/gallerylibrary.h \
     src/model/vocabulary.h \
     src/view/canvasview.h \

@@ -30,6 +30,8 @@ To run just one check, pass its method name to the executable.
 ./build/checks/app/starter-checks browseSample
 ./build/checks/app/starter-checks validateTags
 ./build/checks/app/starter-checks portableLibrary
+./build/checks/app/starter-checks checkContract
+./build/checks/app/starter-checks extractPaper
 ./build/checks/app/starter-checks pdfProcessingAndNavigation
 ```
 
@@ -42,12 +44,29 @@ The gallery checks use temporary preferences and libraries.
   exclusive **None** values and invalid cover IDs.
 - `portableLibrary` checks locking, folder moves, failed switches, previous
   versions, invalid figure paths and protection against conflicting edits.
+- `checkContract` covers incomplete responses, broken references, invalid
+  crops and a valid zero-result paper.
+- `extractPaper` uses a temporary simulated CLI and a four-page vector PDF.
+  It checks page order, privacy, deduplication, cancellation, incomplete
+  turns, offline save retries, dropped-file consent, both panel colors,
+  a saved correction and navigation to the selected page.
 
 The PDF check creates a temporary two-page document, reads its title
 and page text, renders a vector figure and checks the displayed colors
 before and after jumping to page two in `QPdfView`. It requires no papers
 or Codex account. To run the suite without a desktop session, use
 `QT_QPA_PLATFORM=offscreen ./build/checks/app/starter-checks`.
+
+## Live Stage 2 check
+
+The automated tests never call a live model. Follow the
+[Stage 2 walkthrough](technique-gallery.md#try-stage-2) separately with
+an approved paper and a disposable library. Verify the image connection
+test first. Compare vector line work and panel boundaries to the original
+pages and read every review issue. Check that the packaged app can read
+the development build's edits and that adding a note in the package makes
+it visible after a development restart. Keep actual papers, replies and
+CLI preferences out of the repository.
 
 ## Add a check
 

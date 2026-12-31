@@ -49,6 +49,10 @@ in the build log. Use that same qmake for terminal builds and tests.
 
 qmake includes `core` and `gui` by default. The application and the
 [tests](tests.md) add `widgets`, `pdf` and `pdfwidgets`.
+When Qt SVG is installed in a separate Homebrew package, the macOS
+packaging target links it explicitly so `macdeployqt` includes the framework
+for the SVG image plugin. Stage 2 uses the Qt 6.12 PDF rendering overload
+that sets an opaque white background for vector figures.
 Add modules to the target that uses them. [Qt module reference](https://doc.qt.io/qt-6/qtmodules.html) · [qmake module settings](https://doc.qt.io/qt-6/qmake-variable-reference.html#qt)
 
 ## Add a module to the selected kit

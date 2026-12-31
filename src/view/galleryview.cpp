@@ -5,6 +5,7 @@
 
 #include <QBoxLayout>
 #include <QDir>
+#include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -48,6 +49,12 @@ GalleryView::GalleryView(const GalleryLibrary &library, QMenu *fileMenu, QWidget
     m_query->setMaximumWidth(440);
     tools->addWidget(m_query, 6);
     tools->addStretch(1);
+    m_import = GalleryStyle::button(tr("Import"), "primary");
+    auto *picker = new QMenu(m_import);
+    picker->addAction(tr("PDF files…"), this, [this] { emit importRequested(false); });
+    picker->addAction(tr("Folder…"), this, [this] { emit importRequested(true); });
+    m_import->setMenu(picker);
+    tools->addWidget(m_import);
     m_location = GalleryStyle::button({}, "location");
     m_location->setIcon(GalleryStyle::icon("folder"));
     auto *menu = new QMenu(m_location);
@@ -62,7 +69,14 @@ GalleryView::GalleryView(const GalleryLibrary &library, QMenu *fileMenu, QWidget
     header->addWidget(GalleryStyle::label(tr("Techniques"), "heading"));
     m_count = GalleryStyle::label({}, "count");
     header->addWidget(m_count, 0, Qt::AlignVCenter);
+    m_tag = GalleryStyle::button({}, "quiet");
+    m_tag->hide();
+    connect(m_tag, &QPushButton::clicked, this, [this] { filterTag({}, {}); });
+    header->addWidget(m_tag);
     header->addStretch();
+    m_papers = GalleryStyle::button(tr("Papers"), "quiet");
+    connect(m_papers, &QPushButton::clicked, this, &GalleryView::papersRequested);
+    header->addWidget(m_papers);
     header->addWidget(GalleryStyle::label(tr("Card size"), "muted"));
     m_size = new QSlider(Qt::Horizontal);
     m_size->setObjectName("cardSize");
@@ -113,10 +127,12 @@ GalleryView::GalleryView(const GalleryLibrary &library, QMenu *fileMenu, QWidget
     });
     connect(m_size, &QSlider::valueChanged, this, &GalleryView::layoutCards);
     connect(m_action, &QPushButton::clicked, this, [this] {
-        if (m_library.count())
+        if (m_library.count()) {
             m_query->clear();
-        else
+            filterTag({}, {});
+        } else {
             emit emptyAction();
+        }
     });
     const auto show = [this](QListWidgetItem *item) { emit requested(item->data(Qt::UserRole).toInt()); };
     connect(m_cards, &QListWidget::itemClicked, this, show);
@@ -130,6 +146,11 @@ void GalleryView::reload()
     const auto shortName = fontMetrics().elidedText(name, Qt::ElideMiddle, 154);
     m_location->setText(QStringLiteral(" %1   ▾").arg(QString(shortName).replace("&", "&&")));
     m_location->setToolTip(path);
+    m_category.clear();
+    m_term.clear();
+    m_tag->hide();
+    m_papers->setEnabled(!path.isEmpty());
+    setBusy(false);
     m_query->setEnabled(m_library.count() > 0);
     m_query->clear();
     m_size->setValue(m_library.count() > 1 ? 1 : 3);
@@ -138,10 +159,13 @@ void GalleryView::reload()
 
 void GalleryView::refresh(int row)
 {
-    const int position = row < 0 ? 0 : m_cards->verticalScrollBar()->value();
+    const int position = row == -1 ? 0 : m_cards->verticalScrollBar()->value();
     m_cards->clear();
     m_results.clear();
     for (int i = 0; i < m_library.count(); ++i) {
+        if (!m_term.isEmpty() && !m_library.technique(i).value("tags").toObject()
+                .value(m_category).toArray().contains(m_term))
+            continue;
         if (!m_library.matches(i, m_query->text()))
             continue;
         m_results << i;
@@ -160,9 +184,9 @@ void GalleryView::refresh(int row)
             m_action->setText(tr("Retry"));
         } else if (m_library.count()) {
             m_message->setText(tr("No matching techniques"));
-            m_action->setText(tr("Clear search"));
+            m_action->setText(tr("Clear search and filter"));
         } else {
-            m_message->setText(tr("This library has no techniques yet."));
+            m_message->setText(tr("Drop PDFs or folders here, or choose Import."));
             m_action->setText(tr("Add sample technique"));
         }
     }
@@ -176,9 +200,29 @@ QList<int> GalleryView::results() const
     return m_results;
 }
 
-void GalleryView::search(const QString &text)
+void GalleryView::filterTag(const QString &category, const QString &id)
 {
-    m_query->setText(text);
+    m_category = category;
+    m_term = id;
+    const auto label = m_library.vocabulary().terms(category).value(id).toString();
+    m_tag->setText(fontMetrics().elidedText(label, Qt::ElideRight, 150) + "   ×");
+    m_tag->setToolTip(tr("Remove filter · %1").arg(label));
+    m_tag->setVisible(!id.isEmpty());
+    if (!id.isEmpty())
+        m_query->clear();
+    refresh(-1);
+}
+
+void GalleryView::appendResults()
+{
+    m_query->setEnabled(m_library.count() > 0);
+    refresh(m_cards->currentItem() ? m_cards->currentItem()->data(Qt::UserRole).toInt() : -2);
+}
+
+void GalleryView::setBusy(bool busy)
+{
+    m_import->setEnabled(!busy && !m_library.folder().isEmpty());
+    m_papers->setText(busy ? tr("Processing…") : tr("Papers"));
 }
 
 void GalleryView::resizeEvent(QResizeEvent *event)

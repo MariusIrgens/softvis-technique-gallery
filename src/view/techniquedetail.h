@@ -24,8 +24,8 @@ signals:
     /*! Returns to the gallery with this row selected. */
     void back(int row);
 
-    /*! Searches the gallery for a clicked vocabulary label. */
-    void tagRequested(const QString &label);
+    /*! Filters the gallery by an exact category and term identifier. */
+    void tagRequested(const QString &category, const QString &id);
 
 private:
     /*! Fills the side panel from the currently selected record. */
@@ -52,6 +52,7 @@ private:
     QLabel *m_caption;
     QLabel *m_position;
     QPushButton *m_cover;
+    QPushButton *m_source;
     QPushButton *m_previous;
     QPushButton *m_next;
     QPushButton *m_earlier;

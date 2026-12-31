@@ -1,6 +1,6 @@
 # Technique Gallery
 
-**Product design · Stage 1 implemented**
+**Product design · Stages 1 and 2 implemented**
 
 A researcher looking for ways to show software dependencies should be able
 to browse figures, spot an interesting encoding and open its source page.
@@ -13,9 +13,10 @@ Each card brings together all useful figures, a short What / Why / How
 explanation and eleven editable categories. The paper remains the source
 for every image and claim.
 
-[Workflow](#research-workflow) · [Card rules](#which-techniques-get-a-card) ·
+[Try Stage 2](#try-stage-2) · [Workflow](#research-workflow) · [Card rules](#which-techniques-get-a-card) ·
 [Classification](#classification) · [Import](#import-and-extraction) ·
 [Codex integration](#codex-integration) ·
+[Research chat proposal](codex-review.md) ·
 [Shared library](#one-library-for-development-and-packaged-builds) ·
 [Visual First](#visual-first-implementation) ·
 [Acceptance checks](#build-order-and-acceptance-checks)
@@ -36,8 +37,34 @@ for every image and claim.
 
 The two [sample illustrations](../assets/sample/) accompany the
 [fixture](../tests/fixtures/technique-gallery-extraction.json). The example
-has no source PDF. Real paper import, Codex extraction and PDF navigation
-belong to stage 2. The workflow below describes the full design.
+has no source PDF.
+
+## Try Stage 2
+
+1. Use **File → Create Library…** to choose a new or empty folder for real
+   papers, or use **Open Library…** for an existing folder. Check the name
+   in the top right. Imports go to this folder, including when the sample
+   library is active.
+2. Use **Codex → Test connection…** to check the signed-in CLI with two
+   generated panels. **Codex → Settings…** offers an executable override,
+   image model, reasoning level and timeout. The defaults use the detected
+   CLI and a five-minute timeout. The app keeps these settings in
+   `codex.ini` beside the library preference.
+3. Drop a PDF on the window or select **Import → PDF files…**. For a folder,
+   the selection includes subfolders. Review the disclosure and confirm.
+   The app copies the original, then sends page text and page images with
+   the active vocabulary, instructions and response schema. A separate
+   request processes each paper. Existing cards and notes remain local.
+4. Select **Processing…** or the status message to check progress. Use
+   **Papers** to inspect problems, review notes and zero-result papers.
+   A duplicate file adds no cards. Pause the current batch before switching
+   libraries. After a restart, choose **Resume batch** or retry a single job.
+5. Open a card. Click a tag for an exact single-term filter, then clear it
+   with **×**. Edit a summary, choose another cover and restart. Use **Go to
+   paper** to compare the selected crop with its source in the saved PDF.
+
+Stage 2 supports one whole paper per request. The full filter panel, review
+decisions and curation tools described below belong to later stages.
 
 ## Scope and decisions
 
@@ -249,11 +276,15 @@ work offline.
 
 ### Codex integration
 
-**Recommendation.** Adapt the standalone request used by Fate for Codex
-for a story detail review. It already runs the signed-in Codex CLI from
-Qt, accepts a structured reply and keeps the window responsive. Each
+Stage 2 adapts the standalone request used by Fate for Codex for a story
+detail review. It runs the signed-in Codex CLI from Qt, accepts a
+structured reply and keeps the window responsive. Each
 paper gets an independent job. The app owns progress and recovery across
 restarts. No conversation history needs to travel with the library.
+
+The proposed [Codex research chat interface](codex-review.md) gives a
+separate chat access to selected, saved results and their source pages.
+It uses MCP and leaves the extraction workflow independent.
 
 The source references below use `fate-for-codex` at commit `343c0e0`.
 
@@ -419,6 +450,7 @@ validates the response before assigning permanent IDs or file paths.
 | Field | Validation |
 | --- | --- |
 | `schemaVersion`, `vocabularyRevision` | Identify the response format and vocabulary used for the job. The fixture uses revision 1 of each. |
+| `pagesExamined` | Live extraction requires every one-based page number in order. The offline sample predates this check. |
 | `paper` | Keep unknown scalar metadata as `null` and unknown authors as `[]`. |
 | `figures` | Use one-based PDF pages, counting cover pages. Store a label, caption and region. Label unnumbered images by page and region. |
 | `techniques` | Require a name, kind, summaries, all eleven tag arrays, ordered figure references, cover and supporting page evidence. Each active technique needs at least one verified image. The cover must belong to its image list. |
@@ -434,7 +466,7 @@ A full figure and a panel can have separate regions on the same page.
 Several techniques may share a region. Editing a shared crop for just one
 technique creates a new region for that entry.
 
-### Proposed library layout
+### Library layout
 
 Keep authoritative records human-readable and paths relative to the
 library root. A durable queue sits alongside the versioned vocabulary and
@@ -444,6 +476,12 @@ paper directories. A thumbnail cache and search index can be rebuilt.
 <library>/
 ├── library.json
 ├── vocabulary.json
+├── jobs/
+│   └── <sha256>/
+│       ├── job.json
+│       ├── paper.pdf
+│       ├── vocabulary.json
+│       └── reply.json      Saved after validation, before publication
 └── papers/
     └── <paper-id>/
         ├── paper.pdf
@@ -469,7 +507,7 @@ alone, returning titles, previews and PDF page references.
 
 ## Visual First implementation
 
-Stage 1 uses Qt 6 Widgets and C++17. `MainWindow` connects `GalleryLibrary`
+The app uses Qt 6 Widgets and C++17. `MainWindow` connects `GalleryLibrary`
 to `GalleryView` and `TechniqueDetail`. `Vocabulary` validates controlled
 terms. `CanvasView` displays the selected figure. `TechniqueEditor` saves
 the name, summaries, tags and notes through the library. Each edit updates
@@ -485,11 +523,27 @@ record in `paper.json.previous`. Follow the
   `QPdfView` for source navigation. Both modules passed the
   [PDF check](tests.md) on Apple Silicon with Qt 6.12.1 and Homebrew
   `qtwebengine` 6.140.1. Convert the library's one-based page numbers to
-  zero-based indices at the Qt boundary. Verify real papers in stage 2.
+  zero-based indices at the Qt boundary.
 
-**Open implementation questions.** How should the queue persist progress
-and staged replies? How many pages should each Codex request include?
-Calibrate batch size and timeout with real papers.
+`ImportQueue` runs one job at a time on a worker thread. `CodexRequest`
+keeps each request in a fresh temporary directory, reads progress events
+and requires a successful process and completed turn. `ExtractionContract`
+uses the bundled [prompt](../assets/extraction-prompt.txt) and
+[response schema](../assets/extraction-schema.json) and validates the
+returned references, regions, evidence and vocabulary. Page previews have
+a 1,800-pixel long edge. `PaperStore` crops the original PDF from a second
+render with a 3,600-pixel long edge and a white page background.
+
+The copied bytes determine the paper ID. Technique and figure IDs are
+scoped to that paper. A completed analysis stays in the job directory until
+the app can publish a full paper directory by renaming it. **Retry save**
+works offline. If saving the reply itself fails, a retry in the same
+session reuses the in-memory result. An interruption before a PDF finishes
+copying requires selecting that source again. Only copied jobs can resume.
+
+**Remaining scale work.** Measure limits on long or image-heavy papers
+before adding multiple batches and a final reconciliation pass. The current
+workflow sends every page together and never silently truncates a paper.
 
 ## Build order and acceptance checks
 

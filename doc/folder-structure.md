@@ -43,8 +43,11 @@ sample through `src/model/gallerylibrary.cpp`. `GalleryView` displays one
 card per technique. Opening a card switches to `TechniqueDetail`, which
 uses `CanvasView` to show a figure and `TechniqueEditor` for edits.
 
-`assets/gallery.qrc` bundles the seed vocabulary, two sample figures and
-the extraction response in `tests/fixtures/`. Editable records live in the
+`assets/gallery.qrc` bundles the seed vocabulary, two sample figures,
+the offline response in `tests/fixtures/`, extraction instructions and
+the extraction and connection test schemas. `ImportQueue` coordinates
+the CLI and managed PDF copies. `PapersDialog` and `PdfViewer` provide
+processing details and source navigation. Editable records live in the
 [selected library](technique-gallery.md#one-library-for-development-and-packaged-builds).
 
 ## Local builds

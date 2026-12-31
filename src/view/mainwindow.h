@@ -1,11 +1,13 @@
 #pragma once
 
 #include "model/gallerylibrary.h"
+#include "model/importqueue.h"
 
 #include <QMainWindow>
 
 class GalleryView;
 class QStackedWidget;
+class QPushButton;
 class TechniqueDetail;
 
 class MainWindow final : public QMainWindow
@@ -16,7 +18,26 @@ public:
     /*! Opens the selected library using an optional isolated settings directory. */
     explicit MainWindow(const QString &settingsFolder = {}, QWidget *parent = nullptr);
 
+protected:
+    /*! Accepts local PDF and folder drops while the library is idle. */
+    void dragEnterEvent(QDragEnterEvent *event) override;
+
+    /*! Confirms the scope of a drop before copying anything. */
+    void dropEvent(QDropEvent *event) override;
+
 private:
+    /*! Opens the file or directory picker. */
+    void pickSources(bool directory);
+
+    /*! Explains the request and starts a single background batch. */
+    void startImport(const QStringList &paths, const QStringList &jobs = {});
+
+    /*! Shows committed results and recovery options for unfinished jobs. */
+    void showPapers();
+
+    /*! Updates the compact progress button and its full description. */
+    void setProgress(const QString &message);
+
     /*! Asks for a new or existing library directory. */
     void chooseLibrary(bool create);
 
@@ -27,6 +48,11 @@ private:
     void handleEmpty();
 
     GalleryLibrary m_library;
+    ImportQueue m_queue;
+    QPushButton *m_progress;
+    QList<QAction *> m_switches;
+    QList<QAction *> m_imports;
+    QAction *m_papers;
     QStackedWidget *m_pages;
     GalleryView *m_gallery;
     TechniqueDetail *m_detail;

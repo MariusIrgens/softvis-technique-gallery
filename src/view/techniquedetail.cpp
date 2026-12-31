@@ -1,6 +1,7 @@
 #include "techniquedetail.h"
 #include "canvasview.h"
 #include "gallerystyle.h"
+#include "pdfviewer.h"
 #include "techniqueeditor.h"
 #include "model/gallerylibrary.h"
 
@@ -57,6 +58,12 @@ TechniqueDetail::TechniqueDetail(GalleryLibrary &library, QWidget *parent)
     auto *controls = new QHBoxLayout;
     m_label = GalleryStyle::label({}, "muted");
     controls->addWidget(m_label, 1);
+    m_source = GalleryStyle::button(tr("Go to paper"), "quiet");
+    controls->addWidget(m_source);
+    connect(m_source, &QPushButton::clicked, this, [this] {
+        const int page = m_library.figures(m_row).at(m_index).value("page").toInt();
+        PdfViewer::showPage(this, m_library.sourcePdf(m_row), page);
+    });
     m_cover = GalleryStyle::button({}, "cover");
     controls->addWidget(m_cover);
     viewer->addLayout(controls);
@@ -129,6 +136,7 @@ TechniqueDetail::TechniqueDetail(GalleryLibrary &library, QWidget *parent)
 void TechniqueDetail::open(int row, const QList<int> &results)
 {
     m_row = row;
+    m_source->setVisible(!m_library.sourcePdf(row).isEmpty());
     m_results = results;
     m_earlier->setVisible(results.size() > 1);
     m_later->setVisible(results.size() > 1);
@@ -226,14 +234,14 @@ void TechniqueDetail::showExplanation()
     const auto &vocabulary = m_library.vocabulary();
     const auto tags = record.value("tags").toObject();
     QStringList lines;
-    QStringList terms;
+    QList<QPair<QString, QString>> terms;
     for (const auto &key : Vocabulary::keys()) {
         QStringList links;
-        const auto labels = vocabulary.labels(tags, key);
-        for (const auto &term : labels) {
+        for (const auto &id : tags.value(key).toArray()) {
+            const auto term = vocabulary.terms(key).value(id.toString()).toString();
             links << QStringLiteral("<a style='color:#086f69;' href='%1'>%2</a>")
                              .arg(terms.size()).arg(term.toHtmlEscaped());
-            terms << term;
+            terms.append({key, id.toString()});
         }
         lines << QStringLiteral("<b>%1</b> &nbsp;%2").arg(vocabulary.label(key).toHtmlEscaped(),
                            links.isEmpty() ? tr("Unknown") : links.join(", "));
@@ -243,7 +251,8 @@ void TechniqueDetail::showExplanation()
     values->setTextInteractionFlags(Qt::TextBrowserInteraction);
     values->setText("<div style='line-height:150%'>" + lines.join("<br>") + "</div>");
     connect(values, &QLabel::linkActivated, this, [this, terms](const QString &key) {
-        emit tagRequested(terms.value(key.toInt()));
+        const auto term = terms.value(key.toInt());
+        emit tagRequested(term.first, term.second);
     });
     text->addWidget(values);
     if (!record.value("notes").toString().isEmpty()) {
