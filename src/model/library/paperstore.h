@@ -23,8 +23,14 @@ public:
     /*! Returns a contained job directory for a content digest. */
     QString job(const QString &id) const;
 
-    /*! Lists saved papers and outstanding jobs with their local source paths. */
-    QList<QJsonObject> records() const;
+    /*! Lists saved papers and outstanding jobs, optionally including removed jobs for restoration. */
+    QList<QJsonObject> records(bool includeSkipped = false) const;
+
+    /*! Reads one unfinished job without following links or reopening a published paper. */
+    QJsonObject pendingJob(const QString &id) const;
+
+    /*! Removes or restores a job without losing its PDF, saved analysis or duplicate protection. */
+    bool setSkipped(const QString &id, bool skipped) const;
 
     /*! Selects unpublished jobs in the requested states, preserving the displayed order. */
     static QStringList pendingIds(const QList<QJsonObject> &records, const QStringList &states);

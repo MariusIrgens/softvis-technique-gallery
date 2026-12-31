@@ -31,7 +31,9 @@ QSet<QString> ImportQueue::requestsForRetry(const QString &root, const QStringLi
     const PaperStore store(root);
     for (const auto &id : jobs) {
         const auto dir = store.job(id);
-        if (!dir.isEmpty() && !QFileInfo::exists(dir + "/reply.json") && !m_unsaved.contains(dir))
+        const auto job = store.pendingJob(id);
+        if (!job.isEmpty() && job.value("status") != "Skipped"
+                && !QFileInfo::exists(dir + "/reply.json") && !m_unsaved.contains(dir))
             requests.insert(id);
     }
     return requests;
@@ -70,6 +72,24 @@ void ImportQueue::stop(bool cancel)
         requestInterruption();
         emit interruptReviewers();
     }
+}
+
+bool ImportQueue::setSkipped(const QString &root, const QString &id, bool skipped)
+{
+    // Serialize the user's choice with dispatch and completion for this job.
+    QMutexLocker lock(&m_jobs);
+    if (isRunning() && (!skipped || root != m_root || m_probe))
+        return false;
+    auto *reviewer = m_reviewers.value(id);
+    const bool changed = reviewer ? reviewer->skip() : PaperStore(root).setSkipped(id, skipped);
+    if (!changed)
+        return false;
+    lock.unlock();
+    emit jobsChanged();
+    if (!isRunning())
+        emit progress(skipped ? tr("Removed from queue · Show removed in Papers to restore")
+                              : tr("Restored to queue · Open Papers to resume or retry"));
+    return true;
 }
 
 QStringList ImportQueue::collect() const
@@ -111,7 +131,7 @@ void ImportQueue::run()
     }
     const PaperStore store(m_root);
     QStringList ids = m_retry;
-    int skipped = 0, failed = 0, saved = 0;
+    int duplicates = 0, removed = 0, failed = 0, saved = 0;
     QString firstError;
     const auto files = collect();
     for (int i = 0; i < files.size() && !isInterruptionRequested(); ++i) {
@@ -124,7 +144,7 @@ void ImportQueue::run()
                 firstError = QFileInfo(files.at(i)).fileName() + " — " + error;
             ++failed;
         } else if (duplicate) {
-            ++skipped;
+            ++duplicates;
         } else {
             ids << id;
             m_approved.insert(id);
@@ -139,7 +159,8 @@ void ImportQueue::run()
     int next = 0;
     const auto report = [&] {
         QStringList lines;
-        lines << tr("%1 of %2 processed · %3 active").arg(next - active.size()).arg(ids.size()).arg(active.size());
+        lines << tr("%1 of %2 processed · %3 active").arg(next - active.size() - removed)
+                         .arg(ids.size() - removed).arg(active.size());
         if (limit < configured)
             lines.first() += tr(" · Codex limit reached, reduced to %1 at a time").arg(limit);
         for (auto it = active.cbegin(); it != active.cend(); ++it)
@@ -166,13 +187,16 @@ void ImportQueue::run()
             continue;
         }
         const auto id = ids.at(next++);
+        QMutexLocker dispatch(&m_jobs);
         const auto dir = store.job(id);
         const auto path = dir + "/job.json";
-        if (dir.isEmpty() || QFileInfo(path).isSymLink())
-            continue;
-        auto job = PaperStore::read(path);
+        auto job = store.pendingJob(id);
         if (job.isEmpty())
             continue;
+        if (job.value("status") == "Skipped") {
+            ++removed;
+            continue;
+        }
         if (isInterruptionRequested()) {
             finish(path, job, {});
             continue;
@@ -191,9 +215,8 @@ void ImportQueue::run()
             ++slot;
         const auto name = job.value("name").toString().simplified();
         active.insert(slot, name + tr(" · Preparing PDF…"));
-        report();
-        emit jobsChanged();
         auto *reviewer = new PaperReviewer(m_root, id, m_settings, approved, m_unsaved.take(dir), publication);
+        m_reviewers.insert(id, reviewer);
         connect(this, &ImportQueue::interruptReviewers, reviewer, &QThread::requestInterruption);
         connect(reviewer, &PaperReviewer::progress, &loop, [&, slot, name](const QString &step) {
             active[slot] = name + " · " + step;
@@ -204,15 +227,22 @@ void ImportQueue::run()
             active.remove(slot);
             if (!reviewer->unsaved().isEmpty())
                 m_unsaved.insert(dir, reviewer->unsaved());
-            if (reviewer->limited() && limit > CodexSettings::MinReviewers)
-                --limit;
-            if (reviewer->error().isEmpty()) {
+            const bool publishedPaper = reviewer->error().isEmpty();
+            QMutexLocker completion(&m_jobs);
+            m_reviewers.remove(id);
+            if (publishedPaper) {
                 ++saved;
-                emit published(m_root, id);
+            } else if (store.pendingJob(id).value("status") == "Skipped") {
+                ++removed;
             } else {
+                if (reviewer->limited() && limit > CodexSettings::MinReviewers)
+                    --limit;
                 finish(path, job, reviewer->error());
             }
+            completion.unlock();
             delete reviewer;
+            if (publishedPaper)
+                emit published(m_root, id);
             emit jobsChanged();
             report();
             loop.quit();
@@ -220,6 +250,9 @@ void ImportQueue::run()
         reviewer->start();
         if (isInterruptionRequested())
             reviewer->requestInterruption();
+        dispatch.unlock();
+        report();
+        emit jobsChanged();
     }
     QStringList summary;
     if (isInterruptionRequested())
@@ -228,8 +261,10 @@ void ImportQueue::run()
         summary << tr("Reduced to %1 at a time after a Codex limit").arg(limit);
     if (saved)
         summary << tr("%1 saved").arg(saved);
-    if (skipped)
-        summary << tr("%1 already stored").arg(skipped);
+    if (removed)
+        summary << tr("%1 removed from queue").arg(removed);
+    if (duplicates)
+        summary << tr("%1 already stored").arg(duplicates);
     if (failed)
         summary << tr("%1 failed").arg(failed);
     if (summary.isEmpty())

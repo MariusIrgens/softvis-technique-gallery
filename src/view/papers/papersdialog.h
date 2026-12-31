@@ -35,12 +35,15 @@ private:
     QString m_root;
     ImportQueue &m_queue;
     QList<QJsonObject> m_records;
+    QLabel *m_heading;
+    QPushButton *m_removed;
     QListWidget *m_list;
     QLabel *m_detail;
     QPushButton *m_view;
     QPushButton *m_review;
     QString m_reviewId;
     QPushButton *m_retry;
+    QPushButton *m_skip;
     QPushButton *m_retryFailed;
     QPushButton *m_resume;
     QStringList m_failedIds;

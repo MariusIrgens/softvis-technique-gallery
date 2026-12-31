@@ -8,8 +8,10 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 
 /*!
     \class PapersDialog
@@ -28,7 +30,12 @@ PapersDialog::PapersDialog(const QString &root, ImportQueue &queue, const QStrin
     layout->setSpacing(12);
     auto *header = new QHBoxLayout;
     layout->addLayout(header);
-    header->addWidget(GalleryStyle::label(tr("Papers"), "heading"), 1);
+    m_heading = GalleryStyle::label(tr("Papers"), "heading");
+    header->addWidget(m_heading, 1);
+    m_removed = GalleryStyle::button({});
+    m_removed->setObjectName("showRemoved");
+    m_removed->setCheckable(true);
+    header->addWidget(m_removed);
     m_resume = GalleryStyle::button(tr("Resume batch"));
     m_retryFailed = GalleryStyle::button({});
     m_retryFailed->setObjectName("retryAllFailed");
@@ -54,14 +61,25 @@ PapersDialog::PapersDialog(const QString &root, ImportQueue &queue, const QStrin
     m_view = GalleryStyle::button(tr("Open PDF"));
     m_review = GalleryStyle::button(tr("Review with Codex"));
     m_retry = GalleryStyle::button(tr("Retry"));
+    m_skip = GalleryStyle::button({});
+    m_skip->setObjectName("removeFromQueue");
+    m_skip->setAutoDefault(false);
     auto *pause = GalleryStyle::button(tr("Pause"));
     auto *cancel = GalleryStyle::button(tr("Cancel import"));
     auto *done = GalleryStyle::button(tr("Done"), "primary");
-    for (auto button : {m_view, m_review, m_retry, pause, cancel})
+    for (auto button : {m_view, m_review, m_retry, m_skip, pause, cancel})
         actions->addWidget(button);
     actions->addStretch();
     actions->addWidget(done);
     connect(m_list, &QListWidget::currentRowChanged, this, &PapersDialog::describe);
+    connect(m_removed, &QPushButton::clicked, this, &PapersDialog::refresh);
+    connect(m_skip, &QPushButton::clicked, this, [this] {
+        if (!m_queue.setSkipped(m_root, selectedPaperId(), !m_removed->isChecked())) {
+            refresh();
+            QMessageBox::warning(this, tr("Cannot update queue"),
+                                 tr("The paper may already be saving or complete. Check the library and try again."));
+        }
+    });
     connect(m_review, &QPushButton::clicked, this, [this] {
         m_reviewId = selectedPaperId();
         accept();
@@ -113,21 +131,40 @@ QStringList PapersDialog::retryIds() const
 
 void PapersDialog::refresh()
 {
-    const auto selected = m_records.value(m_list->currentRow()).value("paperId");
+    const auto selected = selectedPaperId();
+    const auto oldRow = m_list->currentRow();
+    const QSignalBlocker blocker(m_list);
     m_list->clear();
-    m_records = PaperStore(m_root).records();
+    m_records.clear();
+    QList<QJsonObject> removed;
+    for (const auto &record : PaperStore(m_root).records(true)) {
+        if (record.value("pending").toBool() && record.value("status") == "Skipped")
+            removed.append(record);
+        else
+            m_records.append(record);
+    }
+    if (removed.isEmpty())
+        m_removed->setChecked(false);
+    const bool showingRemoved = m_removed->isChecked();
+    m_heading->setText(showingRemoved ? tr("Removed from queue") : tr("Papers"));
+    m_removed->setVisible(!removed.isEmpty());
+    m_removed->setText(showingRemoved ? tr("Back to papers") : tr("Show removed (%1)").arg(removed.size()));
+    if (showingRemoved)
+        m_records = removed;
     m_failedIds = PaperStore::pendingIds(m_records, {"Failed"});
     m_resumeIds = PaperStore::pendingIds(m_records, {"Queued", "Paused", "Running"});
     m_retryFailed->setText(tr("Retry all failed (%1)").arg(m_failedIds.size()));
     m_retryFailed->setVisible(!m_queue.isRunning() && !m_failedIds.isEmpty());
     m_resume->setVisible(!m_queue.isRunning() && !m_resumeIds.isEmpty());
-    int row = 0;
+    int row = m_records.isEmpty() ? -1 : qBound(0, oldRow, int(m_records.size()) - 1);
     for (const auto &record : std::as_const(m_records)) {
-        if (record.value("paperId") == selected)
+        if (record.value("paperId").toString() == selected)
             row = m_list->count();
         const auto title = record.value("paper").toObject().value("title").toString(record.value("name").toString());
         auto status = record.value("status").toString(tr("Sample"));
-        if (record.value("pending").toBool()) {
+        if (showingRemoved) {
+            status = tr("Removed from queue");
+        } else if (record.value("pending").toBool()) {
             if (status == "Running" && !m_queue.isRunning())
                 status = tr("Paused");
         } else {
@@ -143,11 +180,23 @@ void PapersDialog::refresh()
 void PapersDialog::describe()
 {
     const auto record = m_records.value(m_list->currentRow());
+    const bool removed = m_removed->isChecked();
+    const bool pending = record.value("pending").toBool();
     m_view->setEnabled(record.contains("localPdf"));
-    m_review->setVisible(!record.isEmpty() && !record.value("pending").toBool());
-    m_retry->setVisible(!m_queue.isRunning() && record.value("pending").toBool());
+    m_review->setVisible(!record.isEmpty() && !pending);
+    m_retry->setVisible(!m_queue.isRunning() && pending && !removed);
     m_retry->setText(record.value("hasReply").toBool() ? tr("Retry save") : tr("Retry extraction"));
+    m_skip->setVisible(pending);
+    m_skip->setEnabled(!removed || !m_queue.isRunning());
+    m_skip->setText(removed ? tr("Restore to queue") : tr("Remove from queue"));
+    m_skip->setToolTip(removed ? tr("Return this paper to the queue without starting a review.")
+                               : tr("Stop reviewing this paper and skip it on future imports. The PDF is kept."));
     QStringList details;
+    if (removed) {
+        details << tr("This PDF is kept in the library. Folder imports, resume and retries will skip it.");
+        if (m_queue.isRunning())
+            details << tr("You can restore this paper when the batch finishes.");
+    }
     for (const auto &key : {"message", "noTechniqueReason"}) {
         if (!record.value(key).toString().isEmpty())
             details << record.value(key).toString();

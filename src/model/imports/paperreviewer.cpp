@@ -40,6 +40,15 @@ bool PaperReviewer::limited() const
     return m_limited;
 }
 
+bool PaperReviewer::skip()
+{
+    QMutexLocker guard(&m_gate);
+    if (m_publishing || !PaperStore(m_root).setSkipped(m_id, true))
+        return false;
+    requestInterruption();
+    return true;
+}
+
 void PaperReviewer::run()
 {
     m_error = process(PaperStore(m_root));
@@ -102,8 +111,13 @@ QString PaperReviewer::process(const PaperStore &store)
     m_unsaved = {};
     emit progress(tr("Waiting to save…"));
     QMutexLocker lock(&m_publication);
-    if (isInterruptionRequested())
-        return tr("Interrupted.");
+    {
+        // Either skipping wins or publication does. Never hold the UI up while rendering.
+        QMutexLocker guard(&m_gate);
+        if (isInterruptionRequested())
+            return tr("Interrupted.");
+        m_publishing = true;
+    }
     emit progress(tr("Saving figures from the PDF…"));
     return store.publish(m_id, pdf, reply);
 }

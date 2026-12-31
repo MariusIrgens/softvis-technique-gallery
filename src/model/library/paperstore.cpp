@@ -61,7 +61,32 @@ QString PaperStore::job(const QString &id) const
     return folder;
 }
 
-QList<QJsonObject> PaperStore::records() const
+QJsonObject PaperStore::pendingJob(const QString &id) const
+{
+    const auto dir = job(id);
+    if (dir.isEmpty() || QFileInfo(dir + "/job.json").isSymLink()
+            || QFileInfo::exists(m_root + "/papers/" + id))
+        return {};
+    return read(dir + "/job.json");
+}
+
+bool PaperStore::setSkipped(const QString &id, bool skipped) const
+{
+    const auto dir = job(id);
+    auto record = pendingJob(id);
+    const auto status = record.value("status").toString();
+    if (dir.isEmpty() || status.isEmpty() || (status == "Skipped") == skipped)
+        return false;
+    if (skipped) {
+        record.insert("previousStatus", status == "Running" ? QString("Paused") : status);
+        record.insert("status", "Skipped");
+    } else {
+        record.insert("status", record.take("previousStatus").toString("Paused"));
+    }
+    return write(dir + "/job.json", record);
+}
+
+QList<QJsonObject> PaperStore::records(bool includeSkipped) const
 {
     QList<QJsonObject> result;
     if (m_root.isEmpty())
@@ -72,11 +97,9 @@ QList<QJsonObject> PaperStore::records() const
             continue;
         const auto ids = base.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
         for (const auto &id : ids) {
-            if (pending && (job(id).isEmpty() || QFileInfo::exists(m_root + "/papers/" + id)))
-                continue;
             const auto dir = base.filePath(id);
-            auto record = read(dir + (pending ? "/job.json" : "/paper.json"));
-            if (record.isEmpty())
+            auto record = pending ? pendingJob(id) : read(dir + "/paper.json");
+            if (record.isEmpty() || (pending && !includeSkipped && record.value("status") == "Skipped"))
                 continue;
             if (record.value("status") == "Needs review")
                 record.insert("status", pending ? "Failed" : "Complete");

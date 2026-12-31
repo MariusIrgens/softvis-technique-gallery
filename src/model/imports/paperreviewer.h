@@ -2,10 +2,10 @@
 
 #include "codexsettings.h"
 
+#include <QMutex>
 #include <QThread>
 
 class PaperStore;
-class QMutex;
 class QPdfDocument;
 class Vocabulary;
 
@@ -25,6 +25,9 @@ public:
 
     /*! Reports whether Codex rejected this request due to a usage or request limit. */
     bool limited() const;
+
+    /*! Marks this job skipped and interrupts its request unless publication has started. */
+    bool skip();
 
 signals:
     /*! Describes the current stage without sending paper text or diagnostics to the UI. */
@@ -46,6 +49,8 @@ private:
     bool m_approved;
     QJsonObject m_unsaved;
     QMutex &m_publication;
+    QMutex m_gate;
+    bool m_publishing = false;
     QString m_error;
     bool m_limited = false;
 };

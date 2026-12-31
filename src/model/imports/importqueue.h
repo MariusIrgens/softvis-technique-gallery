@@ -2,9 +2,12 @@
 
 #include "codexsettings.h"
 
+#include <QMutex>
 #include <QSet>
 #include <QThread>
 #include <atomic>
+
+class PaperReviewer;
 
 class ImportQueue final : public QThread
 {
@@ -25,6 +28,9 @@ public:
 
     /*! Requests a safe stop, keeping all unfinished copies available for retry. */
     void stop(bool cancel);
+
+    /*! Removes one job from the current and future batches, or restores it while idle. */
+    bool setSkipped(const QString &root, const QString &id, bool skipped);
 
 signals:
     /*! Reports a batch summary and a separate line for each active reviewer. */
@@ -56,5 +62,7 @@ private:
     bool m_probe = false;
     QSet<QString> m_approved;
     std::atomic_bool m_cancel{false};
+    QMutex m_jobs;
+    QHash<QString, PaperReviewer *> m_reviewers;
     QHash<QString, QJsonObject> m_unsaved;
 };

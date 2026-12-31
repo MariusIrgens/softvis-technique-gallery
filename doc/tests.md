@@ -49,6 +49,7 @@ suite keeps the requested filename.
 ./build/checks/app/starter-checks extractPaper
 ./build/checks/app/starter-checks reviewerSettings parallelReviewers reviewerControls reviewerLimits
 ./build/checks/app/starter-checks retryFailedImports
+./build/checks/app/starter-checks removeFromQueue restoreRemovedPaper
 ./build/checks/app/starter-checks pdfProcessingAndNavigation
 ```
 
@@ -88,6 +89,10 @@ The gallery checks use temporary preferences and libraries.
 - `reviewerControls` checks the single-reviewer setting, stopping active
   and queued papers, and reducing concurrency after a simulated HTTP 429.
 - `reviewerLimits` distinguishes rate limiting from an oversized request.
+- `removeFromQueue` removes a waiting paper and interrupts a single
+  reviewer while two other papers finish. It also checks idle restoration.
+- `restoreRemovedPaper` checks persistent removal, duplicate imports,
+  stale retry selections and an offline save after restoration.
 - `retryFailedImports` selects a completed paper and retries all failures
   from the dialog. It checks cancellation, one confirmation per batch,
   local reuse of a saved reply, legacy failures and separate resume actions.

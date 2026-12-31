@@ -25,6 +25,12 @@ private slots:
     /*! Verifies batch interruption, serial mode and reduced concurrency after a request limit. */
     void reviewerControls();
 
+    /*! Removes queued and active papers individually without disrupting the other reviewers. */
+    void removeFromQueue();
+
+    /*! Checks persistent removal, duplicate imports, failed retries and offline restoration. */
+    void restoreRemovedPaper();
+
     /*! Distinguishes rate limits from individual oversized requests. */
     void reviewerLimits();
 

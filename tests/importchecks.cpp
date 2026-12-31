@@ -452,6 +452,123 @@ void ImportChecks::reviewerControls()
     QVERIFY(QFileInfo::exists(root + "/papers/" + ids.first() + "/paper.json"));
 }
 
+void ImportChecks::removeFromQueue()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    GalleryLibrary gallery(temp.path());
+    QVERIFY(gallery.restore());
+    const auto root = gallery.folder();
+    const PaperStore store(root);
+    CodexSettings cli;
+    cli.reviewers = 2;
+    cli.path = temp.filePath("test cli");
+    const auto ids = reviewerBatch(root, cli.path);
+    QCOMPARE(ids.size(), 4);
+    ImportQueue queue;
+    QSignalSpy result(&queue, &ImportQueue::result);
+    queue.startImport(root, cli, {}, ids, queue.requestsForRetry(root, ids));
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(cli.path + ".0.calls")
+                             && QFileInfo::exists(cli.path + ".1.calls"), 10000);
+    PapersDialog dialog(root, queue, {}, nullptr);
+    auto *list = dialog.findChild<QListWidget *>();
+    auto *remove = dialog.findChild<QPushButton *>("removeFromQueue");
+    auto *removed = dialog.findChild<QPushButton *>("showRemoved");
+    QVERIFY(list && remove && removed);
+    for (int i : {3, 0}) {
+        const auto found = list->findItems(QString("test cli-%1.pdf").arg(i), Qt::MatchStartsWith);
+        QCOMPARE(found.size(), 1);
+        list->setCurrentItem(found.first());
+        QCOMPARE(dialog.selectedPaperId(), ids.at(i));
+        QVERIFY(!remove->isHidden());
+        remove->click();
+        QCOMPARE(store.pendingJob(ids.at(i)).value("status").toString(), "Skipped");
+        QVERIFY(store.intact(ids.at(i)));
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(cli.path + ".2.calls"), 10000);
+    removed->click();
+    QCOMPARE(list->count(), 2);
+    QVERIFY(!remove->isEnabled());
+    QVERIFY(!queue.setSkipped(root, ids.first(), false));
+    QVERIFY(releaseReviewer(cli.path, 1, 1, "Compare Durations"));
+    QVERIFY(releaseReviewer(cli.path, 2, 1, "Compare Durations"));
+    QTRY_VERIFY_WITH_TIMEOUT(!queue.isRunning(), 10000);
+    QCOMPARE(result.size(), 1);
+    QVERIFY(result.first().first().toBool());
+    QVERIFY(result.first().at(1).toString().contains("2 removed from queue"));
+    QVERIFY(!QFileInfo::exists(cli.path + ".3.calls"));
+    for (int i : {1, 2}) {
+        QVERIFY(QFileInfo::exists(root + "/papers/" + ids.at(i) + "/paper.json"));
+        QVERIFY(!queue.setSkipped(root, ids.at(i), true));
+    }
+    QCOMPARE(store.records().size(), 3); // Two publications plus the sample.
+    QVERIFY(PaperStore::pendingIds(store.records(true), {"Queued", "Running", "Paused", "Failed"}).isEmpty());
+    QVERIFY(queue.requestsForRetry(root, ids).isEmpty());
+    QTRY_VERIFY(remove->isEnabled());
+    for (int i = 0; i < 2; ++i) {
+        QVERIFY(!removed->isHidden());
+        QCOMPARE(remove->text(), "Restore to queue");
+        remove->click();
+    }
+    QVERIFY(removed->isHidden());
+    QCOMPARE(PaperStore::pendingIds(store.records(), {"Paused"}), QStringList{ids.first()});
+    QCOMPARE(PaperStore::pendingIds(store.records(), {"Queued"}), QStringList{ids.last()});
+    QVERIFY(!queue.isRunning());
+}
+
+void ImportChecks::restoreRemovedPaper()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    GalleryLibrary gallery(temp.path());
+    QVERIFY(gallery.restore());
+    const auto root = gallery.folder();
+    const PaperStore store(root);
+    CodexSettings cli;
+    cli.path = temp.filePath("test cli");
+    const auto ids = reviewerBatch(root, cli.path);
+    QCOMPARE(ids.size(), 4);
+    const auto id = ids.first();
+    const auto dir = store.job(id);
+    auto job = store.pendingJob(id);
+    job.insert("status", "Failed");
+    job.insert("message", "Check the figures.");
+    QVERIFY(PaperStore::write(dir + "/job.json", job));
+    auto reply = PaperStore::read(":/gallery/sample.json");
+    reply.insert("pagesExamined", QJsonArray{1});
+    reply.insert("figures", QJsonArray{});
+    reply.insert("techniques", QJsonArray{});
+    reply.insert("noTechniqueReason", "No illustrations.");
+    QVERIFY(PaperStore::write(dir + "/reply.json", reply));
+    {
+        ImportQueue queue;
+        QVERIFY(queue.setSkipped(root, id, true));
+        QVERIFY(queue.setSkipped(root, ids.last(), true));
+        QVERIFY(!queue.setSkipped(root, "../papers", true));
+        QVERIFY(!queue.setSkipped(root, "sample-matrix", true));
+    }
+    ImportQueue reopened;
+    const QStringList skipped{id, ids.last()};
+    PapersDialog dialog(root, reopened, {}, nullptr);
+    QVERIFY(dialog.findChild<QPushButton *>("retryAllFailed")->isHidden());
+    QVERIFY(reopened.requestsForRetry(root, skipped).isEmpty());
+    // Even a stale batch selection and a fresh folder import must respect removal.
+    reopened.startImport(root, cli, {cli.path + "-0.pdf", cli.path + "-3.pdf"}, skipped, {id, ids.last()});
+    QVERIFY(reopened.wait(3000));
+    QVERIFY(!QFileInfo::exists(cli.path + ".3.calls"));
+    QVERIFY(!QFileInfo::exists(root + "/papers/" + id));
+    QCOMPARE(PaperStore::read(dir + "/reply.json"), reply);
+    QVERIFY(reopened.setSkipped(root, id, false));
+    QCOMPARE(store.pendingJob(id), job);
+    QCOMPARE(PaperStore::pendingIds(store.records(), {"Failed"}), QStringList{id});
+    QVERIFY(reopened.requestsForRetry(root, {id}).isEmpty());
+    reopened.startImport(root, cli, {}, {id});
+    QVERIFY(reopened.wait(5000));
+    QCOMPARE(PaperStore::read(root + "/papers/" + id + "/paper.json").value("status").toString(), "Complete");
+    QVERIFY(QFileInfo::exists(cli.path + "-0.pdf"));
+    QVERIFY(!QFileInfo::exists(cli.path + ".0.calls"));
+}
+
 void ImportChecks::reviewerLimits()
 {
     QTemporaryDir temp;

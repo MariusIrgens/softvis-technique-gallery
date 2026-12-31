@@ -62,7 +62,9 @@ has no source PDF.
    A duplicate file adds no cards. Pause the current batch before switching
    libraries. Use **Resume batch** for queued and paused jobs. Choose
    **Retry all failed** to retry every failed import together, or select
-   a paper to retry just that job.
+   a paper to retry just that job. Select **Remove from queue** to skip
+   an unfinished paper, for example after checking its figures in **Open PDF**.
+   Use **Show removed → Restore to queue** when the batch is idle to bring it back.
 5. Open a card. Click a tag for an exact single-term filter, then clear it
    with **×**. Edit a summary, choose another cover and restart. Use **Go to
    paper** to compare the selected crop with its source in the saved PDF.
@@ -203,8 +205,10 @@ manual addition, merging and splitting within a paper, restoration of
 removed entries and a page-region selector for missing images.
 
 **Processing** shows completed and remaining papers, the current step,
-duplicate skips and problems. Offer pause, resume, cancel and retry. A
-problem with one paper must leave the rest of the queue usable.
+duplicate skips and problems. Offer pause, resume, cancel and retry.
+Removing one paper stops only its reviewer and leaves the rest of the
+batch running. A completed paper with zero techniques stays in Papers.
+It has already left the queue.
 
 ## Which techniques get a card?
 
@@ -448,10 +452,20 @@ The running app must work without access to this document.
 ### Job recovery
 
 Track **queued**, **running**, **paused**, **complete**,
-**failed** and **cancelled**. Pause or cancel applies to all unfinished
+**failed**, **cancelled** and **skipped**. Pause or cancel applies to all unfinished
 jobs in the batch. Keep completed papers and saved analyses. Persist
 progress so unfinished jobs can resume safely after restart. A retry
 must never duplicate committed cards.
+
+**Remove from queue** sets the job status to `Skipped` and records its
+previous status in `job.json`. Preserve the original PDF, managed copy,
+vocabulary snapshot and any saved reply. The retained job prevents
+another import of the same bytes, including under a different filename.
+Exclude skipped papers from resume, retry and unfinished-job reminders.
+An active review can be interrupted until publication starts. A request
+already sent to Codex may have used quota. Restoring a job returns it to
+its previous state, or to **Paused** for an interrupted review. It sends
+no request until the user resumes or retries.
 
 When a request fails with a Codex usage or request limit, reduce the
 batch's reviewer limit by one, down to one. Let other active jobs finish
