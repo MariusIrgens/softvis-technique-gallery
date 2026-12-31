@@ -24,8 +24,22 @@ ImportQueue::~ImportQueue()
     wait();
 }
 
+QSet<QString> ImportQueue::requestsForRetry(const QString &root, const QStringList &jobs) const
+{
+    QSet<QString> requests;
+    if (isRunning())
+        return requests;
+    const PaperStore store(root);
+    for (const auto &id : jobs) {
+        const auto dir = store.job(id);
+        if (!dir.isEmpty() && !QFileInfo::exists(dir + "/reply.json") && !m_unsaved.contains(dir))
+            requests.insert(id);
+    }
+    return requests;
+}
+
 void ImportQueue::startImport(const QString &root, const CodexSettings &settings, const QStringList &sources,
-                              const QStringList &retry, bool allowRequest)
+                              const QStringList &retry, const QSet<QString> &approvedRetries)
 {
     if (isRunning() || root.isEmpty())
         return;
@@ -33,7 +47,7 @@ void ImportQueue::startImport(const QString &root, const CodexSettings &settings
     m_sources = sources;
     m_root = root;
     m_retry = retry;
-    m_allowRequest = allowRequest;
+    m_approved = approvedRetries;
     m_probe = false;
     m_cancel = false;
     start();
@@ -111,6 +125,7 @@ void ImportQueue::run()
             ++skipped;
         } else {
             ids << id;
+            m_approved.insert(id);
         }
     }
     for (int i = 0; i < ids.size(); ++i) {
@@ -126,7 +141,7 @@ void ImportQueue::run()
         if (!isInterruptionRequested()) {
             emit progress(tr("Paper %1 of %2 · %3").arg(i + 1).arg(ids.size()).arg(job.value("name").toString()));
             job.insert("status", "Running");
-            if (m_allowRequest && !QFileInfo::exists(dir + "/reply.json") && !m_unsaved.contains(dir))
+            if (m_approved.contains(id) && !QFileInfo::exists(dir + "/reply.json") && !m_unsaved.contains(dir))
                 job.insert("promptRevision", 2);
             job.remove("message");
             if (!PaperStore::write(path, job))
@@ -185,7 +200,7 @@ QString ImportQueue::process(const PaperStore &store, const QString &id)
     const bool cached = QFileInfo::exists(path);
     auto reply = cached ? PaperStore::read(path) : m_unsaved.value(dir);
     const bool fresh = !cached && reply.isEmpty();
-    if (fresh && !m_allowRequest)
+    if (fresh && !m_approved.contains(id))
         return tr("Saved analysis is missing. Choose Retry extraction to send a new request.");
     // Validate saved replies against their original inputs. Only a new request
     // can use terms learned from the preceding papers in this batch.

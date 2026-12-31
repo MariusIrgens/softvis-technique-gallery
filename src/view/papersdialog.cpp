@@ -26,7 +26,15 @@ PapersDialog::PapersDialog(const QString &root, ImportQueue &queue, const QStrin
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(12);
-    layout->addWidget(GalleryStyle::label(tr("Papers"), "heading"));
+    auto *header = new QHBoxLayout;
+    layout->addLayout(header);
+    header->addWidget(GalleryStyle::label(tr("Papers"), "heading"), 1);
+    m_resume = GalleryStyle::button(tr("Resume batch"));
+    m_retryFailed = GalleryStyle::button({});
+    m_retryFailed->setObjectName("retryAllFailed");
+    m_retryFailed->setToolTip(tr("Retry every failed import in this library. Saved analyses are reused."));
+    header->addWidget(m_resume);
+    header->addWidget(m_retryFailed);
     auto *message = GalleryStyle::label(summary, "muted");
     layout->addWidget(message);
     m_list = new QListWidget;
@@ -45,11 +53,10 @@ PapersDialog::PapersDialog(const QString &root, ImportQueue &queue, const QStrin
     m_view = GalleryStyle::button(tr("Open PDF"));
     m_review = GalleryStyle::button(tr("Review with Codex"));
     m_retry = GalleryStyle::button(tr("Retry"));
-    m_resume = GalleryStyle::button(tr("Resume batch"));
     auto *pause = GalleryStyle::button(tr("Pause"));
     auto *cancel = GalleryStyle::button(tr("Cancel import"));
     auto *done = GalleryStyle::button(tr("Done"), "primary");
-    for (auto button : {m_view, m_review, m_retry, m_resume, pause, cancel})
+    for (auto button : {m_view, m_review, m_retry, pause, cancel})
         actions->addWidget(button);
     actions->addStretch();
     actions->addWidget(done);
@@ -62,15 +69,15 @@ PapersDialog::PapersDialog(const QString &root, ImportQueue &queue, const QStrin
         PdfViewer::showPage(this, m_records.value(m_list->currentRow()).value("localPdf").toString(), 1);
     });
     connect(m_retry, &QPushButton::clicked, this, [this] {
-        m_ids << m_records.value(m_list->currentRow()).value("paperId").toString();
+        m_ids = {selectedPaperId()};
+        accept();
+    });
+    connect(m_retryFailed, &QPushButton::clicked, this, [this] {
+        m_ids = m_failedIds;
         accept();
     });
     connect(m_resume, &QPushButton::clicked, this, [this] {
-        for (const auto &record : std::as_const(m_records)) {
-            const auto state = record.value("status").toString();
-            if (record.value("pending").toBool() && (state == "Queued" || state == "Paused" || state == "Running"))
-                m_ids << record.value("paperId").toString();
-        }
+        m_ids = m_resumeIds;
         accept();
     });
     connect(pause, &QPushButton::clicked, this, [this] { m_queue.stop(false); });
@@ -111,7 +118,11 @@ void PapersDialog::refresh()
     const auto selected = m_records.value(m_list->currentRow()).value("paperId");
     m_list->clear();
     m_records = PaperStore(m_root).records();
-    bool resumable = false;
+    m_failedIds = PaperStore::pendingIds(m_records, {"Failed"});
+    m_resumeIds = PaperStore::pendingIds(m_records, {"Queued", "Paused", "Running"});
+    m_retryFailed->setText(tr("Retry all failed (%1)").arg(m_failedIds.size()));
+    m_retryFailed->setVisible(!m_queue.isRunning() && !m_failedIds.isEmpty());
+    m_resume->setVisible(!m_queue.isRunning() && !m_resumeIds.isEmpty());
     int row = 0;
     for (const auto &record : std::as_const(m_records)) {
         if (record.value("paperId") == selected)
@@ -121,14 +132,12 @@ void PapersDialog::refresh()
         if (record.value("pending").toBool()) {
             if (status == "Running" && !m_queue.isRunning())
                 status = tr("Paused");
-            resumable |= status == "Queued" || status == "Paused";
         } else {
             const auto count = record.value("techniques").toArray().size();
             status += count == 1 ? tr("   ·   1 technique") : tr("   ·   %1 techniques").arg(count);
         }
         m_list->addItem(title + "\n" + status);
     }
-    m_resume->setVisible(!m_queue.isRunning() && resumable);
     m_list->setCurrentRow(row);
     describe();
 }

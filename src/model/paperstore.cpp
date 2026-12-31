@@ -94,6 +94,16 @@ QList<QJsonObject> PaperStore::records() const
     return result;
 }
 
+QStringList PaperStore::pendingIds(const QList<QJsonObject> &records, const QStringList &states)
+{
+    QStringList ids;
+    for (const auto &record : records) {
+        if (record.value("pending").toBool() && states.contains(record.value("status").toString()))
+            ids.append(record.value("paperId").toString());
+    }
+    return ids;
+}
+
 QString PaperStore::digest(const QString &path)
 {
     QFile file(path);

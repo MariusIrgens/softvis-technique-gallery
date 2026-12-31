@@ -58,7 +58,9 @@ has no source PDF.
 4. Select **Processing…** or the status message to check progress. Use
    **Papers** to inspect problems, extraction notes and zero-result papers.
    A duplicate file adds no cards. Pause the current batch before switching
-   libraries. After a restart, choose **Resume batch** or retry a single job.
+   libraries. Use **Resume batch** for queued and paused jobs. Choose
+   **Retry all failed** to retry every failed import together, or select
+   a paper to retry just that job.
 5. Open a card. Click a tag for an exact single-term filter, then clear it
    with **×**. Edit a summary, choose another cover and restart. Use **Go to
    paper** to compare the selected crop with its source in the saved PDF.
@@ -441,6 +443,13 @@ Track **queued**, **running**, **paused**, **complete**,
 **failed** and **cancelled**. Start with one extraction at a time. Persist
 progress so unfinished jobs can resume safely after restart. A retry must
 never duplicate committed cards.
+
+When the queue is idle, **Papers → Retry all failed** shows the number
+of failed jobs in the active library. The button works from any selection
+and disappears when no failures remain. Completed, cancelled and resumable
+jobs stay untouched. The gallery uses its stored copies and retries saved
+analyses locally. If any jobs need a new Codex request, one confirmation
+shows the count before the batch starts. Cancelling leaves all jobs intact.
 
 | Outcome | What the researcher sees |
 | --- | --- |

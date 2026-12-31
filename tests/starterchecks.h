@@ -25,6 +25,9 @@ private slots:
     /*! Exercises isolated page requests, two vector crops, recovery and source navigation. */
     void extractPaper();
 
+    /*! Retries a mix of failed imports with one confirmation, leaving unrelated jobs untouched. */
+    void retryFailedImports();
+
     /*! Rejects partial responses, invalid references and out-of-bounds crops. */
     void checkContract();
 
@@ -45,4 +48,8 @@ private slots:
 
     /*! Checks PDF text extraction, vector rendering and navigation to a figure. */
     void pdfProcessingAndNavigation();
+
+private:
+    /*! Installs a temporary CLI that records the request and emits the given extraction result. */
+    static bool simulateCli(const QString &path, const QJsonObject &reply, const QByteArray &end);
 };

@@ -225,22 +225,27 @@ void MainWindow::startImport(const QStringList &paths, const QStringList &jobs)
         return;
     const auto root = m_library.folder();
     const auto settings = CodexSettings::load(m_library.settingsFolder());
-    bool sends = !paths.isEmpty();
-    for (const auto &id : jobs) {
-        if (!QFileInfo::exists(PaperStore(root).job(id) + "/reply.json"))
-            sends = true;
-    }
-    if (sends) {
+    const auto requests = m_queue.requestsForRetry(root, jobs);
+    if (!paths.isEmpty() || !requests.isEmpty()) {
         QMessageBox consent(this);
         consent.setWindowTitle(tr("Import papers"));
         consent.setTextFormat(Qt::PlainText);
-        consent.setText(paths.isEmpty() ? tr("Resume extraction for the selected papers?")
-                        : tr("Import %1 into %2?").arg(paths.size() > 1 ? tr("%1 selected items").arg(paths.size())
-                          : QFileInfo(paths.first()).fileName(), QFileInfo(root).fileName()));
-        consent.setInformativeText(tr("All PDFs in selected folders and subfolders will be included. "
-                                      "The app saves a local copy and sends each new paper’s page text and images, "
-                                      "the active vocabulary and extraction rules to Codex using your signed-in CLI. "
-                                      "Your notes and other library records stay local."));
+        QString details;
+        if (paths.isEmpty()) {
+            consent.setText(requests.size() == 1 ? tr("Send 1 paper to Codex for extraction?")
+                                                 : tr("Send %1 papers to Codex for extraction?").arg(requests.size()));
+            const auto local = jobs.size() - requests.size();
+            if (local > 0)
+                details = local == 1 ? tr("The gallery will also retry 1 saved analysis locally. ")
+                                     : tr("The gallery will also retry %1 saved analyses locally. ").arg(local);
+        } else {
+            consent.setText(tr("Import %1 into %2?").arg(paths.size() > 1 ? tr("%1 selected items").arg(paths.size())
+                            : QFileInfo(paths.first()).fileName(), QFileInfo(root).fileName()));
+            details = tr("The app saves a local copy of each new PDF. Selected folders include all subfolders. ");
+        }
+        consent.setInformativeText(details + tr("For extraction, the app sends page text and images, "
+                                               "the active vocabulary and extraction rules to Codex using your signed-in CLI. "
+                                               "Your notes and other library records stay local."));
         consent.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
         consent.setDefaultButton(QMessageBox::Cancel);
         consent.button(QMessageBox::Ok)->setText(tr("Continue"));
@@ -251,7 +256,7 @@ void MainWindow::startImport(const QStringList &paths, const QStringList &jobs)
         action->setEnabled(false);
     m_gallery->setBusy(true);
     setProgress(tr("Preparing import…"));
-    m_queue.startImport(root, settings, paths, jobs, sends);
+    m_queue.startImport(root, settings, paths, jobs, requests);
 }
 
 void MainWindow::showPapers()

@@ -16,7 +16,7 @@ public:
     /*! Lists all committed papers and unfinished jobs for the locked library. */
     PapersDialog(const QString &root, ImportQueue &queue, const QString &summary, QWidget *parent);
 
-    /*! Returns the job chosen for a retry or the paused batch. */
+    /*! Returns a single retry, all failed imports or the jobs selected for resumption. */
     QStringList retryIds() const;
 
     /*! Returns the selected paper ID while this dialog is visible. */
@@ -41,6 +41,9 @@ private:
     QPushButton *m_review;
     QString m_reviewId;
     QPushButton *m_retry;
+    QPushButton *m_retryFailed;
     QPushButton *m_resume;
+    QStringList m_failedIds;
+    QStringList m_resumeIds;
     QStringList m_ids;
 };

@@ -34,6 +34,7 @@ To run just one check, pass its method name to the executable.
 ./build/checks/app/starter-checks portableLibrary
 ./build/checks/app/starter-checks checkContract
 ./build/checks/app/starter-checks extractPaper
+./build/checks/app/starter-checks retryFailedImports
 ./build/checks/app/starter-checks pdfProcessingAndNavigation
 ```
 
@@ -65,6 +66,9 @@ The gallery checks use temporary preferences and libraries.
   turns, offline save retries across vocabulary revisions, new terms in
   the next queued request, dropped-file consent, both panel colors,
   a saved correction and navigation to the selected page.
+- `retryFailedImports` selects a completed paper and retries all failures
+  from the dialog. It checks cancellation, one confirmation per batch,
+  local reuse of a saved reply, legacy failures and separate resume actions.
 
 The PDF check creates a temporary two-page document, reads its title
 and page text, renders a vector figure and checks the displayed colors

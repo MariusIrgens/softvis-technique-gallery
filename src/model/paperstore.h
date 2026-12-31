@@ -26,6 +26,9 @@ public:
     /*! Lists saved papers and outstanding jobs with their local source paths. */
     QList<QJsonObject> records() const;
 
+    /*! Selects unpublished jobs in the requested states, preserving the displayed order. */
+    static QStringList pendingIds(const QList<QJsonObject> &records, const QStringList &states);
+
     /*! Stages a private copy and identifies identical content before queuing it. */
     QString enqueue(const QString &source, QString &id, bool &duplicate) const;
 

@@ -11,6 +11,7 @@
 #include "model/vocabularygrowth.h"
 #include "view/gallerystyle.h"
 #include "view/galleryview.h"
+#include "view/papersdialog.h"
 #include "view/pdfviewer.h"
 #include "view/mainwindow.h"
 
@@ -424,6 +425,23 @@ void StarterChecks::checkContract()
     QVERIFY(!valid(zero));
 }
 
+bool StarterChecks::simulateCli(const QString &path, const QJsonObject &reply, const QByteArray &end)
+{
+    QFile script(path);
+    if (!script.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    const auto json = QJsonDocument(reply).toJson(QJsonDocument::Compact);
+    const QJsonObject event{{"type", "item.completed"},
+                            {"item", QJsonObject{{"type", "agent_message"}, {"text", QString::fromUtf8(json)}}}};
+    script.write("#!/bin/sh\necho call >> \"$0.calls\"\nprintf '%s\\n' \"$@\" > \"$0.args\"\ncat > \"$0.input\"\n"
+                 "echo '{\"type\":\"turn.started\"}'\ncat <<'DATA'\n");
+    script.write(QJsonDocument(event).toJson(QJsonDocument::Compact));
+    script.write("\nDATA\n");
+    script.write(end);
+    script.close();
+    return script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+}
+
 void StarterChecks::extractPaper()
 {
     QTemporaryDir temp;
@@ -466,20 +484,8 @@ void StarterChecks::extractPaper()
     example.insert("reviewIssues", QJsonArray{QJsonObject{{"page", 3}, {"reason", "Small legend."}}});
     CodexSettings cli;
     cli.path = temp.filePath("test cli");
-    const auto simulate = [&cli, &example](QByteArray end) {
-        QFile script(cli.path);
-        if (!script.open(QIODevice::WriteOnly | QIODevice::Truncate))
-            return false;
-        const auto json = QJsonDocument(example).toJson(QJsonDocument::Compact);
-        const QJsonObject event{{"type", "item.completed"},
-                                {"item", QJsonObject{{"type", "agent_message"}, {"text", QString::fromUtf8(json)}}}};
-        script.write("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\ncat > \"$0.input\"\n"
-                     "echo '{\"type\":\"turn.started\"}'\ncat <<'DATA'\n");
-        script.write(QJsonDocument(event).toJson(QJsonDocument::Compact));
-        script.write("\nDATA\n");
-        script.write(end);
-        script.close();
-        return script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    const auto simulate = [&cli, &example](const QByteArray &end) {
+        return simulateCli(cli.path, example, end);
     };
     const QByteArray complete("echo '{\"type\":\"turn.completed\"}'\n");
     ImportQueue queue;
@@ -526,7 +532,7 @@ void StarterChecks::extractPaper()
         QVERIFY(prompt.indexOf("EvidencePage1") < prompt.indexOf("EvidencePage4"));
         QVERIFY(simulate("exec sleep 20\n"));
         progress.clear();
-        queue.startImport(library, cli, {}, {id});
+        queue.startImport(library, cli, {}, {id}, {id});
         QTRY_VERIFY(!progress.isEmpty() && progress.last().first().toString().contains("examining"));
         queue.stop(true);
         QVERIFY(run(3000));
@@ -535,7 +541,7 @@ void StarterChecks::extractPaper()
         QVERIFY(simulate(complete));
         const auto blocked = library + "/papers-disabled";
         QVERIFY(QDir().rename(library + "/papers", blocked));
-        queue.startImport(library, cli, {}, {id});
+        queue.startImport(library, cli, {}, {id}, {id});
         QVERIFY(run());
         QVERIFY(QFileInfo::exists(store.job(id) + "/reply.json"));
         QVERIFY(published.isEmpty());
@@ -559,7 +565,7 @@ void StarterChecks::extractPaper()
         QCOMPARE(expanded.value("revision").toInt(), 2);
         QVERIFY(PaperStore::write(vocabPath, expanded));
         cli.path = temp.filePath("missing-cli");
-        queue.startImport(library, cli, {}, {id}, false);
+        queue.startImport(library, cli, {}, {id});
         QVERIFY(run());
         QCOMPARE(published.size(), 1);
         QVERIFY(gallery.appendPublished(id));
@@ -587,7 +593,7 @@ void StarterChecks::extractPaper()
         cli.path = temp.filePath("test cli");
         example.insert("vocabularyRevision", 3);
         QVERIFY(simulate(complete));
-        queue.startImport(library, cli, {}, {nextId});
+        queue.startImport(library, cli, {}, {nextId}, {nextId});
         QVERIFY(run());
         QCOMPARE(published.size(), 2);
         QVERIFY(read(cli.path + ".input").contains("compare-durations"));
@@ -657,6 +663,117 @@ void StarterChecks::extractPaper()
     auto *view = parent.findChild<QPdfView *>();
     QVERIFY(view);
     QCOMPARE(view->pageNavigator()->currentPage(), 3);
+}
+
+void StarterChecks::retryFailedImports()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    QString root;
+    {
+        GalleryLibrary library(temp.path());
+        QVERIFY(library.restore());
+        root = library.folder();
+    }
+    const PaperStore store(root);
+    auto reply = PaperStore::read(":/gallery/sample.json");
+    reply.insert("pagesExamined", QJsonArray{1});
+    reply.insert("figures", QJsonArray{});
+    reply.insert("techniques", QJsonArray{});
+    reply.insert("noTechniqueReason", "No eligible illustrations.");
+    CodexSettings cli;
+    cli.path = temp.filePath("test cli");
+    QVERIFY(simulateCli(cli.path, reply, "echo '{\"type\":\"turn.completed\"}'\n"));
+    QVERIFY(cli.save(temp.path()));
+
+    QStringList failed, resumable;
+    QHash<QString, QJsonObject> untouched;
+    const QStringList states{"Failed", "Needs review", "Failed", "Queued", "Paused", "Running", "Cancelled"};
+    for (int i = 0; i < states.size(); ++i) {
+        const auto file = temp.filePath(QString("Paper-%1.pdf").arg(i));
+        {
+            QPdfWriter pdf(file);
+            QPainter painter(&pdf);
+            painter.drawText(100, 100, QString("Test paper %1").arg(i));
+        }
+        QString id;
+        bool duplicate = false;
+        QVERIFY(store.enqueue(file, id, duplicate).isEmpty());
+        QVERIFY(!duplicate);
+        const auto path = store.job(id) + "/job.json";
+        auto job = PaperStore::read(path);
+        job.insert("status", states.at(i));
+        QVERIFY(PaperStore::write(path, job));
+        if (i < 3) {
+            failed << id;
+        } else {
+            untouched.insert(path, job);
+            if (states.at(i) != "Cancelled")
+                resumable << id;
+        }
+    }
+    QVERIFY(PaperStore::write(store.job(failed.at(1)) + "/reply.json", reply));
+    const auto original = store.records();
+    ImportQueue idle;
+    QVERIFY(idle.requestsForRetry(root, {failed.at(1)}).isEmpty());
+    QCOMPARE(idle.requestsForRetry(root, failed), (QSet<QString>{failed.first(), failed.last()}));
+    MainWindow window(temp.path());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QPushButton *papers = nullptr;
+    for (auto *button : window.findChildren<QPushButton *>()) {
+        if (button->text() == "Papers")
+            papers = button;
+    }
+    QVERIFY(papers);
+    for (const auto choice : {QMessageBox::Cancel, QMessageBox::Ok}) {
+        int confirmations = 0;
+        QTimer::singleShot(0, &window, [&] {
+            auto *dialog = qobject_cast<PapersDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            QTimer::singleShot(2000, dialog, &QDialog::reject);
+            auto *list = dialog->findChild<QListWidget *>();
+            list->setCurrentRow(list->count() - 1);
+            QCOMPARE(dialog->selectedPaperId(), "sample-matrix");
+            auto *retry = dialog->findChild<QPushButton *>("retryAllFailed");
+            QVERIFY(retry && retry->isVisible());
+            QCOMPARE(retry->text(), "Retry all failed (3)");
+            QTimer::singleShot(0, &window, [&] {
+                auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                QVERIFY(prompt);
+                QTimer::singleShot(2000, prompt, &QDialog::reject);
+                ++confirmations;
+                QVERIFY(prompt->text().contains("2 papers"));
+                QVERIFY(prompt->informativeText().contains("1 saved analysis locally"));
+                prompt->button(choice)->click();
+            });
+            retry->click();
+        });
+        papers->click();
+        QCOMPARE(confirmations, 1);
+        if (choice == QMessageBox::Cancel) {
+            QCOMPARE(store.records(), original);
+            QVERIFY(!QFileInfo::exists(cli.path + ".calls"));
+        }
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(papers->text(), QString("Papers"), 10000);
+    for (const auto &id : failed) {
+        QVERIFY(!QFileInfo::exists(store.job(id)));
+        QCOMPARE(PaperStore::read(root + "/papers/" + id + "/paper.json").value("status").toString(), "Complete");
+    }
+    QFile calls(cli.path + ".calls");
+    QVERIFY(calls.open(QIODevice::ReadOnly));
+    QCOMPARE(calls.readAll().count("call\n"), 2);
+    for (auto it = untouched.begin(); it != untouched.end(); ++it)
+        QCOMPARE(PaperStore::read(it.key()), it.value());
+    PapersDialog after(root, idle, {}, &window);
+    QVERIFY(after.findChild<QPushButton *>("retryAllFailed")->isHidden());
+    for (auto *button : after.findChildren<QPushButton *>()) {
+        if (button->text() == "Resume batch")
+            button->click();
+    }
+    resumable.sort();
+    QCOMPARE(after.retryIds(), resumable);
 }
 
 void StarterChecks::pdfProcessingAndNavigation()

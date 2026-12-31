@@ -2,6 +2,7 @@
 
 #include "codexsettings.h"
 
+#include <QSet>
 #include <QThread>
 #include <atomic>
 
@@ -16,9 +17,12 @@ public:
     /*! Waits for the active worker to leave the library before its lock is released. */
     ~ImportQueue() override;
 
-    /*! Copies new sources or resumes existing jobs in the active locked folder. */
+    /*! Identifies retries without a saved or in-memory reply while the queue is idle. */
+    QSet<QString> requestsForRetry(const QString &root, const QStringList &jobs) const;
+
+    /*! Imports selected sources and allows new requests only for explicitly approved retries. */
     void startImport(const QString &root, const CodexSettings &settings, const QStringList &sources,
-                     const QStringList &retry = {}, bool allowRequest = true);
+                     const QStringList &retry = {}, const QSet<QString> &approvedRetries = {});
 
     /*! Runs a synthetic image and sign-in check without opening a library. */
     void testConnection(const CodexSettings &settings);
@@ -54,7 +58,7 @@ private:
     QStringList m_sources;
     QStringList m_retry;
     bool m_probe = false;
-    bool m_allowRequest = false;
+    QSet<QString> m_approved;
     std::atomic_bool m_cancel{false};
     QHash<QString, QJsonObject> m_unsaved;
 };
