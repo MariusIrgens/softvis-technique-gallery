@@ -1,18 +1,17 @@
 #include "importqueue.h"
 #include "codexrequest.h"
-#include "extractioncontract.h"
+#include "paperreviewer.h"
 #include "paperstore.h"
-#include "vocabulary.h"
-#include "vocabularygrowth.h"
 
 #include <QDir>
-#include <QJsonArray>
-#include <QPdfDocument>
+#include <QEventLoop>
+#include <QMap>
+#include <QMutex>
 #include <QSet>
 
 /*!
     \class ImportQueue
-    \brief Processes papers one at a time outside the window's event loop.
+    \brief Coordinates independent whole-paper requests outside the window’s event loop.
 
     Only fully published IDs cross back to the gallery. An interruption leaves private
     copies available for explicit resumption and never authorizes a new request at startup.
@@ -57,6 +56,7 @@ void ImportQueue::testConnection(const CodexSettings &settings)
 {
     if (isRunning())
         return;
+    m_cancel = false;
     m_probe = true;
     m_settings = settings;
     start();
@@ -65,8 +65,10 @@ void ImportQueue::testConnection(const CodexSettings &settings)
 void ImportQueue::stop(bool cancel)
 {
     if (isRunning()) {
-        m_cancel = cancel;
+        if (cancel)
+            m_cancel = true;
         requestInterruption();
+        emit interruptReviewers();
     }
 }
 
@@ -128,32 +130,23 @@ void ImportQueue::run()
             m_approved.insert(id);
         }
     }
-    for (int i = 0; i < ids.size(); ++i) {
-        const auto id = ids.at(i);
-        const auto dir = store.job(id);
-        if (dir.isEmpty() || QFileInfo(dir + "/job.json").isSymLink())
-            continue;
-        const auto path = dir + "/job.json";
-        auto job = PaperStore::read(path);
-        if (job.isEmpty())
-            continue;
-        QString error;
-        if (!isInterruptionRequested()) {
-            emit progress(tr("Paper %1 of %2 · %3").arg(i + 1).arg(ids.size()).arg(job.value("name").toString()));
-            job.insert("status", "Running");
-            if (m_approved.contains(id) && !QFileInfo::exists(dir + "/reply.json") && !m_unsaved.contains(dir))
-                job.insert("promptRevision", 2);
-            job.remove("message");
-            if (!PaperStore::write(path, job))
-                error = tr("Unable to save job progress. Check the library.");
-            else
-                error = process(store, id);
-            if (error.isEmpty()) {
-                ++saved;
-                emit published(m_root, id);
-                continue;
-            }
-        }
+    ids.removeDuplicates();
+    const int configured = qBound(CodexSettings::MinReviewers, m_settings.reviewers, CodexSettings::MaxReviewers);
+    int limit = configured;
+    QMutex publication;
+    QEventLoop loop;
+    QMap<int, QString> active;
+    int next = 0;
+    const auto report = [&] {
+        QStringList lines;
+        lines << tr("%1 of %2 processed · %3 active").arg(next - active.size()).arg(ids.size()).arg(active.size());
+        if (limit < configured)
+            lines.first() += tr(" · Codex limit reached, reduced to %1 at a time").arg(limit);
+        for (auto it = active.cbegin(); it != active.cend(); ++it)
+            lines << tr("Reviewer %1 · %2").arg(it.key()).arg(it.value());
+        emit progress(lines.join('\n'));
+    };
+    const auto finish = [&](const QString &path, QJsonObject job, const QString &error) {
         if (isInterruptionRequested()) {
             job.insert("status", m_cancel ? "Cancelled" : "Paused");
         } else {
@@ -164,10 +157,75 @@ void ImportQueue::run()
             ++failed;
         }
         PaperStore::write(path, job);
+    };
+    // All scheduling and reply-cache changes run on this queue thread. The
+    // event loop delivers progress, stop requests and out-of-order completions.
+    while (next < ids.size() || !active.isEmpty()) {
+        if (!active.isEmpty() && (active.size() >= limit || next == ids.size() || isInterruptionRequested())) {
+            loop.exec();
+            continue;
+        }
+        const auto id = ids.at(next++);
+        const auto dir = store.job(id);
+        const auto path = dir + "/job.json";
+        if (dir.isEmpty() || QFileInfo(path).isSymLink())
+            continue;
+        auto job = PaperStore::read(path);
+        if (job.isEmpty())
+            continue;
+        if (isInterruptionRequested()) {
+            finish(path, job, {});
+            continue;
+        }
+        job.insert("status", "Running");
+        const bool approved = m_approved.contains(id);
+        if (approved && !QFileInfo::exists(dir + "/reply.json") && !m_unsaved.contains(dir))
+            job.insert("promptRevision", 2);
+        job.remove("message");
+        if (!PaperStore::write(path, job)) {
+            finish(path, job, tr("Unable to save job progress. Check the library."));
+            continue;
+        }
+        int slot = 1;
+        while (active.contains(slot))
+            ++slot;
+        const auto name = job.value("name").toString().simplified();
+        active.insert(slot, name + tr(" · Preparing PDF…"));
+        report();
+        emit jobsChanged();
+        auto *reviewer = new PaperReviewer(m_root, id, m_settings, approved, m_unsaved.take(dir), publication);
+        connect(this, &ImportQueue::interruptReviewers, reviewer, &QThread::requestInterruption);
+        connect(reviewer, &PaperReviewer::progress, &loop, [&, slot, name](const QString &step) {
+            active[slot] = name + " · " + step;
+            report();
+        });
+        connect(reviewer, &QThread::finished, &loop, [&, slot, reviewer, dir, id, path, job] {
+            reviewer->wait();
+            active.remove(slot);
+            if (!reviewer->unsaved().isEmpty())
+                m_unsaved.insert(dir, reviewer->unsaved());
+            if (reviewer->limited() && limit > CodexSettings::MinReviewers)
+                --limit;
+            if (reviewer->error().isEmpty()) {
+                ++saved;
+                emit published(m_root, id);
+            } else {
+                finish(path, job, reviewer->error());
+            }
+            delete reviewer;
+            emit jobsChanged();
+            report();
+            loop.quit();
+        });
+        reviewer->start();
+        if (isInterruptionRequested())
+            reviewer->requestInterruption();
     }
     QStringList summary;
     if (isInterruptionRequested())
         summary << (m_cancel ? tr("Cancelled") : tr("Paused"));
+    if (limit < configured)
+        summary << tr("Reduced to %1 at a time after a Codex limit").arg(limit);
     if (saved)
         summary << tr("%1 saved").arg(saved);
     if (skipped)
@@ -178,84 +236,4 @@ void ImportQueue::run()
         summary << tr("No PDFs found outside this library");
     emit result(!failed && firstError.isEmpty() && !isInterruptionRequested(),
                 summary.join(" · ") + (firstError.isEmpty() ? QString() : "\n" + firstError));
-}
-
-QString ImportQueue::process(const PaperStore &store, const QString &id)
-{
-    const auto dir = store.job(id);
-    if (!store.intact(id))
-        return tr("Stored copy is missing or changed. Check the job folder.");
-    auto vocabulary = PaperStore::read(dir + "/vocabulary.json");
-    const auto active = PaperStore::read(m_root + "/vocabulary.json");
-    if (!VocabularyGrowth::compatible(vocabulary, active))
-        return tr("The queued vocabulary is missing or incompatible with the library.");
-    QPdfDocument pdf;
-    const auto status = pdf.load(dir + "/paper.pdf");
-    if (status == QPdfDocument::Error::IncorrectPassword || status == QPdfDocument::Error::UnsupportedSecurityScheme)
-        return tr("Protected PDF. Import an unlocked copy.");
-    if (status != QPdfDocument::Error::None || pdf.pageCount() < 1)
-        return tr("Unreadable PDF. Check the original and import a readable copy.");
-
-    const auto path = dir + "/reply.json";
-    const bool cached = QFileInfo::exists(path);
-    auto reply = cached ? PaperStore::read(path) : m_unsaved.value(dir);
-    const bool fresh = !cached && reply.isEmpty();
-    if (fresh && !m_approved.contains(id))
-        return tr("Saved analysis is missing. Choose Retry extraction to send a new request.");
-    // Validate saved replies against their original inputs. Only a new request
-    // can use terms learned from the preceding papers in this batch.
-    if (fresh && vocabulary != active) {
-        if (!PaperStore::write(dir + "/vocabulary.json", active))
-            return tr("Could not update the queued vocabulary.");
-        vocabulary = active;
-    }
-    Vocabulary terms;
-    if (!terms.load(vocabulary))
-        return tr("Invalid vocabulary.");
-    const int revision = vocabulary.value("revision").toInt();
-    if (fresh) {
-        const auto error = analyze(pdf, terms, revision, reply);
-        if (!error.isEmpty())
-            return error;
-    }
-    if (isInterruptionRequested())
-        return tr("Interrupted.");
-    const auto invalid = ExtractionContract::validate(reply, pdf.pageCount(), revision, terms);
-    if (!invalid.isEmpty())
-        return invalid;
-    for (const auto &figure : reply.value("figures").toArray()) {
-        const auto data = figure.toObject();
-        const auto rect = ExtractionContract::region(data.value("region"));
-        const auto size = pdf.pagePointSize(data.value("page").toInt() - 1).scaled(3600, 3600, Qt::KeepAspectRatio);
-        if (rect.width() * size.width() < 32 || rect.height() * size.height() < 32)
-            return tr("The proposed crop for %1 is too small. Retry extraction.").arg(data.value("label").toString());
-    }
-    if (!cached && !PaperStore::write(path, reply)) {
-        m_unsaved.insert(dir, reply);
-        return tr("Cannot store the completed reply. Free space and retry before closing.");
-    }
-    m_unsaved.remove(dir);
-    emit progress(tr("Saving figures from the PDF…"));
-    return store.publish(id, pdf, reply);
-}
-
-QString ImportQueue::analyze(QPdfDocument &pdf, const Vocabulary &terms, int revision, QJsonObject &reply)
-{
-    CodexRequest request(m_settings);
-    connect(&request, &CodexRequest::progress, this, &ImportQueue::progress, Qt::DirectConnection);
-    QJsonArray pages;
-    for (int i = 0; i < pdf.pageCount(); ++i) {
-        if (isInterruptionRequested())
-            return tr("Interrupted.");
-        emit progress(tr("Preparing page %1 of %2…").arg(i + 1).arg(pdf.pageCount()));
-        const auto size = pdf.pagePointSize(i).scaled(1800, 1800, Qt::KeepAspectRatio).toSize();
-        const auto image = pdf.render(i, size, {}, QImage::Format_ARGB32, Qt::white);
-        if (image.isNull() || !image.save(request.attachment(i + 1)))
-            return tr("Could not prepare page %1. Check disk space and the PDF.").arg(i + 1);
-        pages.append(QJsonObject{{"page", i + 1}, {"text", pdf.getAllText(i).text()}});
-    }
-    if (isInterruptionRequested())
-        return tr("Interrupted.");
-    emit progress(tr("Sending PDF pages to Codex…"));
-    return request.analyze(ExtractionContract::prompt(terms, revision, pages), pages.size(), reply);
 }

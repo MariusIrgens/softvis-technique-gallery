@@ -9,10 +9,13 @@ struct CodexSettings final
 {
     static constexpr int MinTimeout = 1;
     static constexpr int MaxTimeout = 3600;
+    static constexpr int MinReviewers = 1;
+    static constexpr int MaxReviewers = 5;
     QString path;
     QString model;
     QString effort;
     int timeout = 300;
+    int reviewers = 3;
 
     /*! Reads this user's application preferences outside the portable library. */
     static CodexSettings load(const QString &folder);
@@ -20,7 +23,7 @@ struct CodexSettings final
     /*! Persists only validated preferences and reports any storage failure. */
     bool save(const QString &folder) const;
 
-    /*! Checks model and effort tokens before passing them to the CLI. */
+    /*! Validates CLI choices, the per-paper timeout and the reviewer limit. */
     bool valid() const;
 
     /*! Resolves a trusted custom path or PATH and desktop bundle defaults. */

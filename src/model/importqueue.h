@@ -6,15 +6,11 @@
 #include <QThread>
 #include <atomic>
 
-class PaperStore;
-class QPdfDocument;
-class Vocabulary;
-
 class ImportQueue final : public QThread
 {
     Q_OBJECT
 public:
-    /*! Waits for the active worker to leave the library before its lock is released. */
+    /*! Waits for all reviewers to leave the library before releasing its lock. */
     ~ImportQueue() override;
 
     /*! Identifies retries without a saved or in-memory reply while the queue is idle. */
@@ -31,8 +27,14 @@ public:
     void stop(bool cancel);
 
 signals:
-    /*! Reports the current paper, page count or connection step. */
+    /*! Reports a batch summary and a separate line for each active reviewer. */
     void progress(const QString &text);
+
+    /*! Announces a change to the durable job list in the current library. */
+    void jobsChanged();
+
+    /*! Forwards a pause or cancellation to all active reviewer threads. */
+    void interruptReviewers();
 
     /*! Announces a committed paper for indexing in the main thread. */
     void published(const QString &root, const QString &id);
@@ -41,17 +43,11 @@ signals:
     void result(bool success, const QString &summary);
 
 private:
-    /*! Serializes copying, CLI requests, rendering and publication in this worker. */
+    /*! Copies and deduplicates sources, then dispatches a bounded set of reviewers. */
     void run() override;
 
     /*! Scans sources without following directory cycles or entering the active library. */
     QStringList collect() const;
-
-    /*! Runs one recoverable job using a previously completed reply when available. */
-    QString process(const PaperStore &store, const QString &id);
-
-    /*! Pairs full page images and page text for one whole-paper request. */
-    QString analyze(QPdfDocument &pdf, const Vocabulary &terms, int revision, QJsonObject &reply);
 
     QString m_root;
     CodexSettings m_settings;

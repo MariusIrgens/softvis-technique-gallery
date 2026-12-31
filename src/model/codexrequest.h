@@ -17,6 +17,9 @@ public:
     /*! Sends the provided pages and reads a complete structured response. */
     QString analyze(const QByteArray &prompt, int pages, QJsonObject &reply);
 
+    /*! Reports a request or usage limit on the last failed CLI turn. */
+    bool limited() const;
+
     /*! Verifies local setup and recognition of two labelled image regions. */
     QString probe();
 
@@ -30,4 +33,5 @@ private:
 
     CodexSettings m_settings;
     QTemporaryDir m_workspace;
+    bool m_limited = false;
 };

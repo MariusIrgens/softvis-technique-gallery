@@ -28,6 +28,7 @@ private:
     QComboBox *m_model;
     QComboBox *m_effort;
     QSpinBox *m_timeout;
+    QSpinBox *m_reviewers;
     QLabel *m_status;
     QPushButton *m_test;
     CodexCatalog m_catalog;

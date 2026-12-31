@@ -36,6 +36,7 @@ PapersDialog::PapersDialog(const QString &root, ImportQueue &queue, const QStrin
     header->addWidget(m_resume);
     header->addWidget(m_retryFailed);
     auto *message = GalleryStyle::label(summary, "muted");
+    message->setAccessibleName(tr("Import progress"));
     layout->addWidget(message);
     m_list = new QListWidget;
     m_list->setWordWrap(true);
@@ -83,11 +84,8 @@ PapersDialog::PapersDialog(const QString &root, ImportQueue &queue, const QStrin
     connect(pause, &QPushButton::clicked, this, [this] { m_queue.stop(false); });
     connect(cancel, &QPushButton::clicked, this, [this] { m_queue.stop(true); });
     connect(done, &QPushButton::clicked, this, &QDialog::reject);
-    connect(&queue, &ImportQueue::progress, this, [this, message](const QString &step) {
-        message->setText(step);
-        if (step.startsWith(tr("Paper ")))
-            refresh();
-    });
+    connect(&queue, &ImportQueue::progress, message, &QLabel::setText);
+    connect(&queue, &ImportQueue::jobsChanged, this, &PapersDialog::refresh);
     connect(&queue, &ImportQueue::result, this, [message](bool, const QString &text) { message->setText(text); });
     const auto update = [this, pause, cancel] {
         pause->setVisible(m_queue.isRunning());

@@ -47,16 +47,18 @@ has no source PDF.
    library is active.
 2. Use **Codex → Test connection…** to check the signed-in CLI with two
    generated panels. **Codex → Settings…** offers an executable override,
-   image model, reasoning level and timeout. The defaults use the detected
-   CLI and a five-minute timeout. The app keeps these settings in
-   `codex.ini` beside the library preference.
+   image model, reasoning level, timeout and **Parallel paper reviewers**.
+   The defaults use the detected CLI, a five-minute timeout per request
+   and three reviewers. Choose 1–5 for the next import, resume or retry.
+   The app keeps these settings in `codex.ini` beside the library preference.
 3. Drop a PDF on the window or select **Import → PDF files…**. For a folder,
    the selection includes subfolders. Review the disclosure and confirm.
    The app copies the original, then sends page text and page images with
    the active vocabulary, instructions and response schema. A separate
    request processes each paper. Existing cards and notes remain local.
-4. Select **Processing…** or the status message to check progress. Use
-   **Papers** to inspect problems, extraction notes and zero-result papers.
+4. Select **Processing…** or the status message to see each active
+   reviewer's filename and current step. Use **Papers** to inspect
+   problems, extraction notes and zero-result papers.
    A duplicate file adds no cards. Pause the current batch before switching
    libraries. Use **Resume batch** for queued and paused jobs. Choose
    **Retry all failed** to retry every failed import together, or select
@@ -116,7 +118,8 @@ Saved tag edits take effect when you return from a card.
 | Required | A figure-first gallery, direct in-app Codex extraction, internal storage of original PDFs and all eleven controlled categories. |
 | Required | The researcher chooses a portable library folder. Development and packaged builds share that choice for the same user on the same computer. Either build can open the other's edits without re-extracting papers. |
 | In the first version | Offline browsing and editing, personal notes, editable tags and figures, paper navigation, background import and recovery. |
-| Proposed defaults | The name Technique Gallery, the folder layout below, filter combination rules and one extraction at a time. Revisit these as the prototype is tested. |
+| Default | Three parallel paper reviewers. Choose one for sequential extraction. |
+| Proposed defaults | The name Technique Gallery, the folder layout below and filter combination rules. Revisit these as the prototype is tested. |
 | Later | Personal collections, a full literature-review spreadsheet, built-in cloud synchronization and additional taxonomy dimensions. |
 
 **First end-to-end milestone.** Drop one real PDF, extract a technique in the app,
@@ -312,9 +315,11 @@ these assignments before publishing the paper.
 - Advance the library revision once per paper that adds terms. Keep
   `vocabularyRevision` as the original input and `resolvedVocabularyRevision`
   as the revision used to resolve proposals. Prompt revision 2 asks for
-  automatic assignments. Each fresh request gets the latest terms. A
-  saved reply uses its original vocabulary for validation and can be
-  published offline after additions. Reject incompatible changes.
+  automatic assignments. A fresh job takes the latest vocabulary when
+  it starts. Overlapping jobs can share a revision. Validate each reply
+  against its own snapshot, then resolve proposals against the latest
+  compatible vocabulary at publication. This also lets a saved reply
+  be published offline after additions. Reject incompatible changes.
 
 On first open, the app takes the library lock, validates all records and
 applies outstanding suggestions from saved papers locally. This requires
@@ -443,9 +448,15 @@ The running app must work without access to this document.
 ### Job recovery
 
 Track **queued**, **running**, **paused**, **complete**,
-**failed** and **cancelled**. Start with one extraction at a time. Persist
-progress so unfinished jobs can resume safely after restart. A retry must
-never duplicate committed cards.
+**failed** and **cancelled**. Pause or cancel applies to all unfinished
+jobs in the batch. Keep completed papers and saved analyses. Persist
+progress so unfinished jobs can resume safely after restart. A retry
+must never duplicate committed cards.
+
+When a request fails with a Codex usage or request limit, reduce the
+batch's reviewer limit by one, down to one. Let other active jobs finish
+and wait for room before dispatching more. Keep the failed job for explicit
+retry. Each new batch starts with the saved preference.
 
 When the queue is idle, **Papers → Retry all failed** shows the number
 of failed jobs in the active library. The button works from any selection
@@ -622,7 +633,10 @@ record in `paper.json.previous`. Follow the
   `qtwebengine` 6.140.1. Convert the library's one-based page numbers to
   zero-based indices at the Qt boundary.
 
-`ImportQueue` runs one job at a time on a worker thread. `CodexRequest`
+`ImportQueue` copies and deduplicates PDFs, then fills available slots
+with one `PaperReviewer` thread per active paper. Each reviewer owns its
+PDF, CLI request and job folder. A batch lock allows only one reviewer
+at a time to publish a paper and update the vocabulary. `CodexRequest`
 keeps each request in a fresh temporary directory, reads progress events
 and requires a successful process and completed turn. `ExtractionContract`
 uses the bundled [prompt](../assets/extraction-prompt.txt) and
@@ -648,6 +662,7 @@ workflow sends every page together and never silently truncates a paper.
 | --- | --- |
 | 1. Browse | Load the sample response with two corresponding test images. Show one card, read the summaries, change the cover, edit a tag and verify both changes after restart. |
 | 2. Extract | Complete the real-paper milestone. Compare crops with the PDF and open the selected image's page. Include a vector figure and a page with two panels. |
+| Parallel imports | Hold three of four papers in progress, finish the second first and check that the fourth starts. Verify shared tags, per-paper progress, pause, cancel, reduced concurrency on request limits and the one-reviewer setting. |
 | 2.5a. Connect | Discover the tools while the gallery is closed. Pair with a shared window, check the current selection, then stop and verify that access ends. |
 | 2.5b. Explore | Read the Growing Squares cards, extraction notes and vocabulary decisions. Compare Figure 9 with page 9 without editing the record. |
 | 2.5c. Collaborate | Allow navigation separately. Preview a suggested technique and return to the previous view. Editing through chat remains planned. |

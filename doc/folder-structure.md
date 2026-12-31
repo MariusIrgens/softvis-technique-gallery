@@ -46,7 +46,9 @@ uses `CanvasView` to show a figure and `TechniqueEditor` for edits.
 `assets/gallery.qrc` bundles the seed vocabulary, two sample figures,
 the offline response in `tests/fixtures/`, extraction instructions and
 the extraction and connection test schemas. `ImportQueue` coordinates
-the CLI and managed PDF copies. `VocabularyGrowth` resolves terms at
+the managed PDF copies and parallel `PaperReviewer` threads. Each
+reviewer prepares one PDF and runs its own `CodexRequest`.
+`VocabularyGrowth` resolves terms at
 publication and when opening a library with earlier suggestions.
 `PaperStore` preserves backups for these automatic updates.
 `PapersDialog` and `PdfViewer` provide

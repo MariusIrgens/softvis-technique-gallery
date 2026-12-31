@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QPainter>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QThread>
 
 /*!
@@ -31,8 +32,14 @@ QString CodexRequest::analyze(const QByteArray &prompt, int pages, QJsonObject &
     return request(prompt, pages, reply, false);
 }
 
+bool CodexRequest::limited() const
+{
+    return m_limited;
+}
+
 QString CodexRequest::request(const QByteArray &prompt, int pages, QJsonObject &reply, bool test)
 {
+    m_limited = false;
     const auto program = m_settings.executable();
     if (program.isEmpty() || !m_settings.valid())
         return tr("Check the CLI executable, model and timeout in Codex settings.");
@@ -102,14 +109,23 @@ QString CodexRequest::request(const QByteArray &prompt, int pages, QJsonObject &
     if (invalid || !complete || !result.isObject() || process.exitStatus() != QProcess::NormalExit
             || process.exitCode() != 0 || process.bytesToWrite() != 0) {
         const auto lower = diagnostics.toLower();
-        if (lower.contains("login") || lower.contains("unauthorized") || lower.contains("401"))
+        // A request ID or character offset can also contain the digits 401 or 429.
+        static const QRegularExpression signIn(R"(login|unauthorized|\b401\b)");
+        static const QRegularExpression throttled(
+                R"(\b429\b|too many requests|quota|(?:rate|usage|request|concurrency|spending)[ _-]?limit)");
+        const auto diagnostic = QString::fromUtf8(lower);
+        if (signIn.match(diagnostic).hasMatch())
             return tr("Sign in with the selected Codex CLI and retry.");
         if (lower.contains("image") && lower.contains("support"))
             return tr("Select a model with image input in Codex settings.");
         if (lower.contains("unexpected argument") || lower.contains("unknown feature"))
             return tr("This CLI lacks required options. Choose the current Codex CLI in Settings.");
-        if (lower.contains("limit") || lower.contains("quota"))
+        if (throttled.match(diagnostic).hasMatch()) {
+            m_limited = true;
             return tr("Codex reported a usage or request limit. Check your account and request size.");
+        }
+        if (lower.contains("limit"))
+            return tr("Codex reported a limit. Check the request size before retrying.");
         return tr("Codex did not complete a valid response. Test the connection, then retry.");
     }
     reply = result.object();

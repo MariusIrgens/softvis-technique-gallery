@@ -22,7 +22,7 @@ CodexDialog::CodexDialog(const QString &folder, bool test, QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle(tr("Codex settings"));
-    resize(575, 400);
+    resize(575, 460);
     const auto settings = CodexSettings::load(folder);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(24, 24, 24, 24);
@@ -55,6 +55,13 @@ CodexDialog::CodexDialog(const QString &folder, bool test, QWidget *parent)
     m_timeout->setSuffix(tr(" seconds"));
     m_timeout->setValue(settings.timeout);
     form->addRow(tr("Timeout"), m_timeout);
+    m_reviewers = new QSpinBox;
+    m_reviewers->setObjectName("parallelReviewers");
+    m_reviewers->setRange(CodexSettings::MinReviewers, CodexSettings::MaxReviewers);
+    m_reviewers->setValue(settings.reviewers);
+    form->addRow(tr("Parallel paper reviewers"), m_reviewers);
+    form->addRow(GalleryStyle::label(tr("Choose 1–5 reviewers for the next batch. "
+                                        "Each reviewer handles one paper at a time."), "muted"));
     layout->addWidget(GalleryStyle::label(tr("Test connection sends a generated image with two labelled panels. "
                                             "Sign-in stays with the Codex CLI."), "muted"));
     m_status = GalleryStyle::label({}, "summary");
@@ -119,6 +126,7 @@ CodexSettings CodexDialog::draft() const
     settings.model = m_model->currentText().trimmed();
     settings.effort = m_effort->currentText().trimmed();
     settings.timeout = m_timeout->value();
+    settings.reviewers = m_reviewers->value();
     return settings;
 }
 

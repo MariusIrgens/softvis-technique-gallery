@@ -1,4 +1,5 @@
 #include "starterchecks.h"
+#include "model/codexrequest.h"
 #include "model/gallerylibrary.h"
 #include "model/extractioncontract.h"
 #include "model/importqueue.h"
@@ -9,6 +10,7 @@
 #include "model/reviewtools.h"
 #include "model/tagexplorer.h"
 #include "model/vocabularygrowth.h"
+#include "view/codexdialog.h"
 #include "view/gallerystyle.h"
 #include "view/galleryview.h"
 #include "view/papersdialog.h"
@@ -42,7 +44,10 @@
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QSemaphore>
+#include <QSettings>
 #include <QSlider>
+#include <QSpinBox>
+#include <QStandardPaths>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTableWidget>
@@ -665,6 +670,233 @@ void StarterChecks::extractPaper()
     auto *view = parent.findChild<QPdfView *>();
     QVERIFY(view);
     QCOMPARE(view->pageNavigator()->currentPage(), 3);
+}
+
+void StarterChecks::reviewerSettings()
+{
+    QTemporaryDir prefs;
+    QVERIFY(prefs.isValid());
+    const auto folder = prefs.path();
+    QCOMPARE(CodexSettings::load(folder).reviewers, 3);
+    QSettings legacy(prefs.filePath("codex.ini"), QSettings::IniFormat);
+    const auto stub = QStandardPaths::findExecutable("true");
+    QVERIFY(!stub.isEmpty());
+    legacy.setValue("executable", stub);
+    legacy.setValue("timeout", 123);
+    legacy.sync();
+    CodexDialog dialog(folder, false, nullptr);
+    auto *box = dialog.findChild<QSpinBox *>("parallelReviewers");
+    QVERIFY(box);
+    QCOMPARE(box->minimum(), 1);
+    QCOMPARE(box->maximum(), 5);
+    QCOMPARE(box->value(), 3);
+    box->setValue(5);
+    dialog.findChild<QPushButton *>("primary")->click();
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+    auto settings = CodexSettings::load(folder);
+    QCOMPARE(settings.reviewers, 5);
+    QCOMPARE(settings.timeout, 123);
+    CodexDialog reopened(folder, false, nullptr);
+    auto *saved = reopened.findChild<QSpinBox *>("parallelReviewers");
+    QCOMPARE(saved->value(), 5);
+    saved->setValue(1);
+    reopened.reject();
+    QCOMPARE(CodexSettings::load(folder).reviewers, 5);
+    for (int invalid : {0, 6}) {
+        settings.reviewers = invalid;
+        QVERIFY(!settings.save(folder));
+        legacy.setValue("reviewers", invalid);
+        legacy.sync();
+        QCOMPARE(CodexSettings::load(folder).reviewers, 3);
+    }
+}
+
+QStringList StarterChecks::reviewerBatch(const QString &root, const QString &program)
+{
+    QFile script(program);
+    if (!script.open(QIODevice::WriteOnly))
+        return {};
+    script.write(R"(#!/bin/sh
+set -e
+cat > prompt
+for i in 0 1 2 3; do
+    if grep -q "Marker$i" prompt; then
+        cp prompt "$0.$i.input"
+        echo call >> "$0.$i.calls"
+        echo '{"type":"turn.started"}'
+        while [ ! -f "$0.$i.reply" ]; do
+            if [ -f "$0.$i.limit" ]; then
+                echo '{"type":"turn.failed","error":{"message":"HTTP 429"}}'
+                exit 1
+            fi
+            sleep 0.05
+        done
+        tr -d '\n' < "$0.$i.reply"
+        echo
+        echo '{"type":"turn.completed"}'
+        exit 0
+    fi
+done
+exit 1
+)");
+    script.close();
+    if (!script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
+        return {};
+    QStringList ids;
+    for (int i = 0; i < 4; ++i) {
+        const auto file = program + QString("-%1.pdf").arg(i);
+        {
+            QPdfWriter pdf(file);
+            pdf.setResolution(72);
+            QPainter painter(&pdf);
+            painter.drawText(50, 50, QString("Marker%1").arg(i));
+        }
+        QString id;
+        bool duplicate = false;
+        if (!PaperStore(root).enqueue(file, id, duplicate).isEmpty() || duplicate)
+            return {};
+        ids << id;
+    }
+    return ids;
+}
+
+bool StarterChecks::releaseReviewer(const QString &program, int index, int revision, const QString &label)
+{
+    auto reply = PaperStore::read(":/gallery/sample.json");
+    reply.insert("vocabularyRevision", revision);
+    reply.insert("pagesExamined", QJsonArray{1});
+    auto figure = reply.value("figures").toArray().first().toObject();
+    figure.insert("page", 1);
+    reply.insert("figures", QJsonArray{figure});
+    auto card = reply.value("techniques").toArray().first().toObject();
+    card.insert("figureIds", QJsonArray{"f1"});
+    card.insert("evidence", QJsonArray{QJsonObject{{"page", 1}, {"section", "Test"}}});
+    reply.insert("techniques", QJsonArray{card});
+    reply.insert("proposals", QJsonArray{QJsonObject{{"techniqueId", "t1"}, {"category", "actionTarget"},
+                 {"label", label}, {"page", 1}, {"reason", "Compare the selected intervals."}}});
+    const auto json = QJsonDocument(reply).toJson(QJsonDocument::Compact);
+    const QJsonObject item{{"type", "agent_message"}, {"text", QString::fromUtf8(json)}};
+    return PaperStore::write(program + QString(".%1.reply").arg(index), {{"type", "item.completed"}, {"item", item}});
+}
+
+void StarterChecks::parallelReviewers()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    GalleryLibrary gallery(temp.path());
+    QVERIFY(gallery.restore());
+    const auto root = gallery.folder();
+    CodexSettings cli;
+    cli.path = temp.filePath("test cli");
+    const auto ids = reviewerBatch(root, cli.path);
+    QCOMPARE(ids.size(), 4);
+    ImportQueue queue;
+    PapersDialog dialog(root, queue, {}, nullptr);
+    QString progress;
+    connect(&queue, &ImportQueue::progress, &dialog, [&](const QString &text) { progress = text; });
+    QSignalSpy published(&queue, &ImportQueue::published);
+    queue.startImport(root, cli, {}, ids + QStringList{ids.first()}, queue.requestsForRetry(root, ids));
+    QTRY_COMPARE_WITH_TIMEOUT(progress.count("examining"), 3, 10000);
+    for (int i = 0; i < 3; ++i) {
+        QVERIFY(progress.contains(QString("Reviewer %1").arg(i + 1)));
+        QVERIFY(progress.contains(QString("test cli-%1.pdf").arg(i)));
+    }
+    QVERIFY(!QFileInfo::exists(cli.path + ".3.input"));
+    QVERIFY(dialog.findChild<QLabel *>("muted")->text().contains(progress));
+    QVERIFY(releaseReviewer(cli.path, 1, 1, "Compare Durations"));
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(cli.path + ".3.calls"), 10000);
+    QCOMPARE(published.size(), 1);
+    QCOMPARE(published.first().at(1).toString(), ids.at(1));
+    QFile prompt(cli.path + ".3.input");
+    QVERIFY(prompt.open(QIODevice::ReadOnly));
+    QVERIFY(prompt.readAll().contains("compare-durations"));
+    QVERIFY(releaseReviewer(cli.path, 0, 1, "compare durations"));
+    QVERIFY(releaseReviewer(cli.path, 2, 1, "Compare Frequencies"));
+    QVERIFY(releaseReviewer(cli.path, 3, 2, "Compare Durations"));
+    QTRY_VERIFY_WITH_TIMEOUT(!queue.isRunning(), 15000);
+    QCOMPARE(published.size(), 4);
+    for (const auto &id : ids)
+        QVERIFY2(gallery.appendPublished(id), qPrintable(gallery.error()));
+    QCOMPARE(PaperStore::read(root + "/vocabulary.json").value("revision").toInt(), 3);
+    const auto terms = gallery.vocabulary().terms("actionTarget");
+    QVERIFY(terms.contains("compare-durations"));
+    QVERIFY(terms.contains("compare-frequencies"));
+    for (int i = 0; i < ids.size(); ++i) {
+        const auto record = gallery.publishedPaper(ids.at(i));
+        QCOMPARE(record.value("vocabularyRevision").toInt(), i == 3 ? 2 : 1);
+        const auto decision = record.value("vocabularyDecisions").toArray().first().toObject();
+        QCOMPARE(decision.value("outcome").toString(), i == 1 || i == 2 ? "added" : "reused");
+        QFile calls(cli.path + QString(".%1.calls").arg(i));
+        QVERIFY(calls.open(QIODevice::ReadOnly));
+        QCOMPARE(calls.readAll(), "call\n");
+    }
+}
+
+void StarterChecks::reviewerControls()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    GalleryLibrary gallery(temp.path());
+    QVERIFY(gallery.restore());
+    const auto root = gallery.folder();
+    const PaperStore store(root);
+    CodexSettings cli;
+    cli.path = temp.filePath("test cli");
+    const auto ids = reviewerBatch(root, cli.path);
+    QCOMPARE(ids.size(), 4);
+    QString progress;
+    ImportQueue queue;
+    connect(&queue, &ImportQueue::progress, &queue, [&](const QString &text) { progress = text; });
+    const auto start = [&](int reviewers) {
+        progress.clear();
+        cli.reviewers = reviewers;
+        queue.startImport(root, cli, {}, ids, queue.requestsForRetry(root, ids));
+    };
+    start(1);
+    QTRY_COMPARE_WITH_TIMEOUT(progress.count("examining"), 1, 10000);
+    QCOMPARE(PaperStore::pendingIds(store.records(), {"Running"}), QStringList{ids.first()});
+    queue.stop(false);
+    QVERIFY(queue.wait(3000));
+    QCOMPARE(PaperStore::pendingIds(store.records(), {"Paused"}).size(), 4);
+    start(5);
+    QTRY_COMPARE_WITH_TIMEOUT(progress.count("examining"), 4, 10000);
+    queue.stop(true);
+    QVERIFY(queue.wait(3000));
+    QCOMPARE(PaperStore::pendingIds(store.records(), {"Cancelled"}).size(), 4);
+    start(3);
+    QTRY_COMPARE_WITH_TIMEOUT(progress.count("examining"), 3, 10000);
+    QVERIFY(PaperStore::write(cli.path + ".1.limit", {}));
+    QTRY_VERIFY(progress.contains("reduced") && progress.count("examining") == 2);
+    QCOMPARE(PaperStore::pendingIds(store.records(), {"Failed"}), QStringList{ids.at(1)});
+    QCOMPARE(PaperStore::pendingIds(store.records(), {"Running"}).size(), 2);
+    QVERIFY(releaseReviewer(cli.path, 0, 1, "Compare Durations"));
+    QTRY_VERIFY_WITH_TIMEOUT(progress.contains("test cli-3.pdf") && progress.count("examining") == 2, 10000);
+    queue.stop(false);
+    QVERIFY(queue.wait(3000));
+    QCOMPARE(PaperStore::pendingIds(store.records(), {"Paused"}).size(), 2);
+    QCOMPARE(PaperStore::pendingIds(store.records(), {"Failed"}), QStringList{ids.at(1)});
+    QVERIFY(QFileInfo::exists(root + "/papers/" + ids.first() + "/paper.json"));
+}
+
+void StarterChecks::reviewerLimits()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    CodexSettings cli;
+    cli.path = temp.filePath("test cli");
+    const auto rejected = [&](const QByteArray &reason) {
+        const auto event = "echo '{\"type\":\"turn.failed\",\"error\":{\"message\":\"" + reason + "\"}}'\n";
+        QVERIFY(simulateCli(cli.path, {}, event));
+    };
+    QJsonObject reply;
+    rejected("rate_limit_exceeded");
+    CodexRequest limited(cli);
+    QVERIFY(!limited.analyze("test", 0, reply).isEmpty());
+    QVERIFY(limited.limited());
+    rejected("Input exceeds context limit at character 14293");
+    CodexRequest oversize(cli);
+    QVERIFY(!oversize.analyze("test", 0, reply).isEmpty());
+    QVERIFY(!oversize.limited());
 }
 
 void StarterChecks::retryFailedImports()

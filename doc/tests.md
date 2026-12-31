@@ -34,6 +34,7 @@ To run just one check, pass its method name to the executable.
 ./build/checks/app/starter-checks portableLibrary
 ./build/checks/app/starter-checks checkContract
 ./build/checks/app/starter-checks extractPaper
+./build/checks/app/starter-checks reviewerSettings parallelReviewers reviewerControls reviewerLimits
 ./build/checks/app/starter-checks retryFailedImports
 ./build/checks/app/starter-checks pdfProcessingAndNavigation
 ```
@@ -66,6 +67,14 @@ The gallery checks use temporary preferences and libraries.
   turns, offline save retries across vocabulary revisions, new terms in
   the next queued request, dropped-file consent, both panel colors,
   a saved correction and navigation to the selected page.
+- `reviewerSettings` checks the default, range, invalid preferences,
+  saving and cancelling changes in the Codex settings dialog.
+- `parallelReviewers` holds three simulated requests open and releases
+  them out of order. It checks progress, slot reuse, deduplication,
+  vocabulary snapshots and merging concurrent term proposals.
+- `reviewerControls` checks the single-reviewer setting, stopping active
+  and queued papers, and reducing concurrency after a simulated HTTP 429.
+- `reviewerLimits` distinguishes rate limiting from an oversized request.
 - `retryFailedImports` selects a completed paper and retries all failures
   from the dialog. It checks cancellation, one confirmation per batch,
   local reuse of a saved reply, legacy failures and separate resume actions.

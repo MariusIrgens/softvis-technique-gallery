@@ -31,6 +31,9 @@ CodexSettings CodexSettings::load(const QString &folder)
     settings.model = store.value("model").toString();
     settings.effort = store.value("reasoning").toString();
     settings.timeout = store.value("timeout", settings.timeout).toInt();
+    const int reviewers = store.value("reviewers").toInt();
+    if (reviewers >= MinReviewers && reviewers <= MaxReviewers)
+        settings.reviewers = reviewers;
     return settings;
 }
 
@@ -43,6 +46,7 @@ bool CodexSettings::save(const QString &folder) const
     store.setValue("model", model);
     store.setValue("reasoning", effort);
     store.setValue("timeout", timeout);
+    store.setValue("reviewers", reviewers);
     store.sync();
     return store.status() == QSettings::NoError;
 }
@@ -53,7 +57,8 @@ bool CodexSettings::valid() const
     static const QRegularExpression level(QStringLiteral("\\A[a-z][a-z0-9_-]{0,30}\\z"));
     return (model.isEmpty() || id.match(model).hasMatch())
             && (effort.isEmpty() || level.match(effort).hasMatch())
-            && timeout >= MinTimeout && timeout <= MaxTimeout;
+            && timeout >= MinTimeout && timeout <= MaxTimeout
+            && reviewers >= MinReviewers && reviewers <= MaxReviewers;
 }
 
 QString CodexSettings::executable() const

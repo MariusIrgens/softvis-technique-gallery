@@ -45,6 +45,7 @@ SOURCES += \
     src/model/codexrequest.cpp \
     src/model/extractioncontract.cpp \
     src/model/paperstore.cpp \
+    src/model/paperreviewer.cpp \
     src/model/importqueue.cpp \
     src/view/codexdialog.cpp \
     src/view/papersdialog.cpp \
@@ -77,6 +78,7 @@ HEADERS += \
     src/model/codexrequest.h \
     src/model/extractioncontract.h \
     src/model/paperstore.h \
+    src/model/paperreviewer.h \
     src/model/importqueue.h \
     src/view/codexdialog.h \
     src/view/papersdialog.h \
