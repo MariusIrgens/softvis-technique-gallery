@@ -10,12 +10,20 @@ class QLabel;
 
 class PapersDialog final : public QDialog
 {
+    Q_OBJECT
+
 public:
     /*! Lists all committed papers and unfinished jobs for the locked library. */
     PapersDialog(const QString &root, ImportQueue &queue, const QString &summary, QWidget *parent);
 
     /*! Returns the job chosen for a retry or the paused batch. */
     QStringList retryIds() const;
+
+    /*! Returns the selected paper ID while this dialog is visible. */
+    QString selectedPaperId() const;
+
+    /*! Returns the publication explicitly offered to a local review. */
+    QString reviewPaperId() const;
 
 private:
     /*! Preserves the selection while a new job starts or finishes. */
@@ -30,6 +38,8 @@ private:
     QListWidget *m_list;
     QLabel *m_detail;
     QPushButton *m_view;
+    QPushButton *m_review;
+    QString m_reviewId;
     QPushButton *m_retry;
     QPushButton *m_resume;
     QStringList m_ids;

@@ -3,6 +3,10 @@
 #include "model/extractioncontract.h"
 #include "model/importqueue.h"
 #include "model/paperstore.h"
+#include "model/paperreview.h"
+#include "model/reviewendpoint.h"
+#include "model/reviewserver.h"
+#include "model/reviewtools.h"
 #include "view/pdfviewer.h"
 #include "view/mainwindow.h"
 
@@ -10,11 +14,13 @@
 #include <QDragEnterEvent>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFutureWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QLocalSocket>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
@@ -23,11 +29,15 @@
 #include <QPdfView>
 #include <QPdfWriter>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QSlider>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QTimer>
 #include <QtTest/QTest>
 #include <algorithm>
@@ -490,6 +500,292 @@ void StarterChecks::pdfProcessingAndNavigation()
     view.pageNavigator()->jump(index, QPointF());
     QCOMPARE(view.pageNavigator()->currentPage(), index);
     QTRY_COMPARE(visibleColor(), QColor(Qt::blue));
+}
+
+void StarterChecks::reviewPaper()
+{
+    QTemporaryDir temp;
+    GalleryLibrary library(temp.path());
+    QVERIFY(library.restore());
+    QVERIFY(library.update(0, {{"notes", "PRIVATE-NOTE"}}));
+    const auto id = library.paperId(0);
+    auto doc = library.publishedPaper(id);
+    doc.insert("reviewIssues", QJsonArray{QJsonObject{{"page", 3}, {"reason", "Check"}, {"notes", "PRIVATE-NOTE"}}});
+    doc.insert("proposals", QJsonArray{QJsonObject{{"category", "marks"}, {"label", "New term"}, {"page", 4}}});
+    const PaperReview review(library.folder(), doc);
+    const auto paper = review.summary("one");
+    const QJsonObject expected{{"techniques", 1}, {"reviewIssues", 1}, {"proposals", 1}};
+    QCOMPARE(paper.value("counts").toObject(), expected);
+    QVERIFY(paper.value("reviewIssues") != review.summary("two").value("reviewIssues"));
+    const auto card = review.technique("t1", library.vocabulary());
+    QCOMPARE(card.value("figures").toArray().size(), 2);
+    QCOMPARE(card.value("tags").toObject().size(), 11);
+    const auto data = ReviewEndpoint::encode(paper) + ReviewEndpoint::encode(card);
+    for (const auto *key : {"imagePath", "PRIVATE-NOTE", "editHistory", "notes"})
+        QVERIFY(!data.contains(key));
+    QCOMPARE(review.technique("other", library.vocabulary()).value("error").toString(), "unknown_technique");
+    QJsonObject args{{"scopeId", "a"}, {"paperId", id}, {"figureId", "f2"}};
+    QVERIFY(ReviewTools::accepts("get_evidence", args));
+    QCOMPARE(review.evidence(args).value("page").toInt(), 4);
+    args.insert("page", 1);
+    QVERIFY(!ReviewTools::accepts("get_evidence", args));
+    args.remove("figureId");
+    args.insert("region", QJsonArray{0, 0.5, 0.5, 0.51});
+    QVERIFY(!ReviewTools::accepts("get_evidence", args));
+    args.insert("region", QJsonArray{0, 0.5, 0.5, 0.5});
+    QVERIFY(ReviewTools::accepts("get_evidence", args));
+    args.insert("path", "paper.pdf");
+    QVERIFY(!ReviewTools::accepts("get_evidence", args));
+    QVERIFY(!ReviewTools::accepts("show_in_gallery", {}));
+    QCOMPARE(ReviewTools::definitions().size(), 6);
+}
+
+void StarterChecks::reviewConnection()
+{
+    const auto helper = qEnvironmentVariable("GALLERY_TEST_HELPER");
+    if (helper.isEmpty())
+        QSKIP("Set GALLERY_TEST_HELPER to the absolute path of the built gallery executable.");
+    if (!ReviewEndpoint::discover().isEmpty())
+        QSKIP("Another gallery is already offering a review.");
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const auto prefs = temp.filePath("prefs");
+    QString root;
+    {
+        GalleryLibrary library(prefs);
+        QVERIFY(library.restore());
+        QVERIFY(library.update(0, {{"notes", "PRIVATE-NOTE"}}));
+        root = library.folder();
+    }
+    const auto dir = root + "/papers/sample-matrix";
+    const auto before = PaperStore::read(dir + "/paper.json");
+    {
+        QPdfWriter pdf(dir + "/paper.pdf");
+        pdf.setResolution(72);
+        QPainter painter(&pdf);
+        painter.drawText(40, 60, "TestPage");
+        painter.fillRect(50, 500, 120, 90, Qt::blue);
+    }
+    QProcess first, second;
+    int serial = 0;
+    const auto request = [&serial](QProcess &process, QString method, QJsonObject params) {
+        const QJsonObject rpc{{"jsonrpc", "2.0"}, {"id", ++serial}, {"method", method}, {"params", params}};
+        process.write(ReviewEndpoint::encode(rpc));
+        if (!QTest::qWaitFor([&process] { return process.canReadLine(); }, 20000))
+            return QJsonObject{};
+        const auto response = QJsonDocument::fromJson(process.readLine()).object();
+        return response.value("id") == serial ? response.value("result").toObject() : QJsonObject{};
+    };
+    for (auto *client : {&first, &second}) {
+        client->start(helper, {"--mcp"});
+        QVERIFY(client->waitForStarted());
+        const auto start = request(*client, "initialize", {{"protocolVersion", "2025-11-25"}});
+        QCOMPARE(start.value("protocolVersion").toString(), "2025-11-25");
+        client->write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
+        QCOMPARE(request(*client, "tools/list", {}).value("tools").toArray().size(), 6);
+    }
+    const auto call = [&request, &first](QString name, QJsonObject args = {}) {
+        return request(first, "tools/call", {{"name", name}, {"arguments", args}}).value("structuredContent").toObject();
+    };
+    QCOMPARE(call("gallery_status").value("state").toString(), "no_shared_window");
+    MainWindow window(prefs);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto button = [&window](QString name) -> QPushButton * {
+        for (auto *candidate : window.findChildren<QPushButton *>()) {
+            if (candidate->text() == name && candidate->isVisible())
+                return candidate;
+        }
+        return nullptr;
+    };
+    const auto offer = [&window, &button] {
+        QTimer::singleShot(0, &window, [&button] {
+            if (auto *share = button("Review with Codex"))
+                share->click();
+            else if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                dialog->reject();
+        });
+        QTimer::singleShot(3000, &window, [] {
+            if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                warning->reject();
+        });
+        button("Papers")->click();
+    };
+    QVERIFY(button("Papers"));
+    offer();
+    const auto ready = call("gallery_status");
+    QCOMPARE(ready.value("state").toString(), "ready");
+    QVERIFY(!ready.contains("paperId"));
+    QCOMPARE(call("gallery_connect").value("state").toString(), "pending");
+    QCOMPARE(call("get_context").value("error").toString(), "not_connected");
+    QVERIFY(button("Decline"));
+    button("Decline")->click();
+    QCOMPARE(call("gallery_status").value("state").toString(), "no_shared_window");
+    offer();
+    const auto pending = call("gallery_connect");
+    const auto code = pending.value("code").toString();
+    QCOMPARE(code.size(), 6);
+    bool matches = false;
+    for (auto *label : window.findChildren<QLabel *>("title"))
+        matches |= label->isVisible() && label->text().contains(code);
+    QVERIFY(matches);
+    QVERIFY(button("Allow"));
+    button("Allow")->click();
+    const auto status = call("gallery_status");
+    QCOMPARE(status.value("state").toString(), "connected");
+    const auto other = request(second, "tools/call", {{"name", "gallery_connect"}}).value("structuredContent").toObject();
+    QCOMPARE(other.value("error").toString(), "busy");
+    QVERIFY(!other.contains("code") && !other.contains("paperId"));
+    QJsonObject scope{{"scopeId", status.value("scopeId")}, {"paperId", status.value("paperId")},
+                      {"recordRevision", status.value("recordRevision")}};
+    auto wrong = scope;
+    wrong.insert("paperId", "another-paper");
+    QCOMPARE(call("get_paper", wrong).value("error").toString(), "outside_scope");
+    wrong = scope;
+    wrong.insert("recordRevision", "older");
+    QCOMPARE(call("get_paper", wrong).value("error").toString(), "stale_record");
+    const auto summary = call("get_paper", scope);
+    QCOMPARE(summary.value("techniques").toArray().size(), 1);
+    auto *cards = window.findChild<QListWidget *>("cards");
+    QTest::mouseClick(cards->viewport(), Qt::LeftButton, {}, cards->visualItemRect(cards->item(0)).center());
+    const auto current = call("get_context");
+    QCOMPARE(current.value("techniqueId").toString(), "t1");
+    QCOMPARE(current.value("figureId").toString(), "f1");
+    window.findChildren<QPushButton *>("thumb").last()->click();
+    const auto next = call("get_context");
+    QCOMPARE(next.value("figureId").toString(), "f2");
+    QVERIFY(next.value("selectionRevision").toInt() > current.value("selectionRevision").toInt());
+    auto args = scope;
+    args.insert("techniqueId", "t1");
+    const auto detail = call("get_technique", args);
+    QCOMPARE(detail.value("coverId").toString(), "f1");
+    const auto bytes = ReviewEndpoint::encode(detail) + ReviewEndpoint::encode(summary);
+    QVERIFY(!bytes.contains("PRIVATE-NOTE") && !bytes.contains(root.toUtf8()));
+    const auto evidence = [&request, &first](QJsonObject args) {
+        const auto output = request(first, "tools/call", {{"name", "get_evidence"}, {"arguments", args}});
+        const auto part = output.value("content").toArray().at(1).toObject();
+        const auto image = QImage::fromData(QByteArray::fromBase64(part.value("data").toString().toLatin1()));
+        return qMakePair(output.value("structuredContent").toObject(), image);
+    };
+    args = scope;
+    args.insert("figureId", "f2");
+    const auto crop = evidence(args);
+    QVERIFY(!crop.second.isNull());
+    QCOMPARE(crop.first.value("page").toInt(), 4);
+    args = scope;
+    args.insert("page", 1);
+    const auto page = evidence(args);
+    QVERIFY(!page.second.isNull());
+    QVERIFY(page.first.value("text").toString().contains("TestPage"));
+    args.insert("region", QJsonArray{0, 0.5, 0.5, 0.5});
+    args.insert("format", "image");
+    const auto region = evidence(args);
+    QVERIFY(!region.second.isNull() && !region.first.contains("text"));
+    QCOMPARE(PaperStore::read(dir + "/paper.json"), before);
+    auto *cover = window.findChild<QPushButton *>("cover");
+    QVERIFY(cover && cover->isEnabled());
+    cover->click();
+    QCOMPARE(call("get_paper", scope).value("error").toString(), "stale_record");
+    const auto updated = call("gallery_status");
+    QVERIFY(updated.value("recordRevision") != status.value("recordRevision"));
+    QCOMPARE(updated.value("scopeId"), status.value("scopeId"));
+    QVERIFY(button("Stop sharing"));
+    button("Stop sharing")->click();
+    QCOMPARE(call("get_paper", scope).value("error").toString(), "no_shared_window");
+    QAction *review = nullptr;
+    for (auto *action : window.findChildren<QAction *>()) {
+        if (action->text() == "Review with Codex…")
+            review = action;
+    }
+    QVERIFY(review);
+    review->trigger();
+    QCOMPARE(call("gallery_connect").value("state").toString(), "pending");
+    QVERIFY(button("Allow"));
+    button("Allow")->click();
+    QCOMPARE(call("get_paper", scope).value("error").toString(), "outside_scope");
+    for (auto *client : {&first, &second}) {
+        client->closeWriteChannel();
+        QVERIFY(client->waitForFinished());
+        QCOMPARE(client->exitCode(), 0);
+    }
+    QTRY_VERIFY(ReviewEndpoint::discover().isEmpty());
+    QVERIFY(!button("Stop sharing"));
+}
+
+void StarterChecks::reviewRevocation()
+{
+    if (qEnvironmentVariableIsEmpty("GALLERY_TEST_HELPER") || !ReviewEndpoint::discover().isEmpty())
+        QSKIP("Run with the local socket integration tests and no active review.");
+    QTemporaryDir temp;
+    GalleryLibrary library(temp.path());
+    QVERIFY(library.restore());
+    const auto id = library.paperId(0);
+    {
+        QPdfWriter pdf(library.folder() + "/papers/" + id + "/paper.pdf");
+        QPainter painter(&pdf);
+        painter.drawText(60, 100, "Private page");
+    }
+    ReviewServer server(library, [] {
+        return QJsonObject{{"paperId", "different-paper"}, {"techniqueId", "private-card"}};
+    });
+    ReviewServer other(library, [] { return QJsonObject{}; });
+    QLocalSocket client;
+    const auto send = [&client](QString tool, QJsonObject args = {}) {
+        client.write(ReviewEndpoint::encode({{"version", ReviewEndpoint::version}, {"tool", tool}, {"args", args},
+                                            {"secret", ReviewEndpoint::discover().value("secret")}}));
+    };
+    const auto receive = [&client] {
+        if (!QTest::qWaitFor([&client] { return client.canReadLine(); }))
+            return QJsonObject{};
+        return QJsonDocument::fromJson(client.readLine()).object();
+    };
+    const auto pair = [&] {
+        QVERIFY(server.start(id).isEmpty());
+        QVERIFY(!other.start(id).isEmpty());
+        client.connectToServer(ReviewEndpoint::discover().value("address").toString());
+        QVERIFY(client.waitForConnected());
+        send("gallery_connect");
+        QCOMPARE(receive().value("state").toString(), "pending");
+        server.approve();
+        QVERIFY(server.connected());
+    };
+    pair();
+    send("get_context");
+    const auto context = receive();
+    QCOMPARE(context.value("error").toString(), "outside_scope");
+    QVERIFY(!ReviewEndpoint::encode(context).contains("private-card"));
+    send("gallery_status");
+    const auto status = receive();
+    QCOMPARE(status.value("state").toString(), "connected");
+
+    // Queue the render behind a gate so even a tiny page stays pending until the next review.
+    auto *pool = QThreadPool::globalInstance();
+    const int previous = pool->maxThreadCount();
+    pool->setMaxThreadCount(1);
+    QSemaphore entered, release;
+    const auto restore = qScopeGuard([&] {
+        release.release();
+        pool->waitForDone();
+        pool->setMaxThreadCount(previous);
+    });
+    pool->start([&] {
+        entered.release();
+        release.tryAcquire(1, 15000);
+    });
+    QVERIFY(entered.tryAcquire(1, 3000));
+    send("get_evidence", {{"scopeId", status.value("scopeId")}, {"paperId", id}, {"page", 1}});
+    QTRY_VERIFY(server.findChild<QFutureWatcherBase *>());
+    server.stop();
+    QTRY_COMPARE(client.state(), QLocalSocket::UnconnectedState);
+    QCOMPARE(client.bytesAvailable(), 0);
+    pair();
+    release.release();
+    QTRY_VERIFY(!server.findChild<QFutureWatcherBase *>());
+    send("gallery_status");
+    const auto fresh = receive();
+    QCOMPARE(fresh.value("state").toString(), "connected");
+    QVERIFY(fresh.value("scopeId") != status.value("scopeId"));
+    QCOMPARE(client.bytesAvailable(), 0);
 }
 
 QTEST_MAIN(StarterChecks)

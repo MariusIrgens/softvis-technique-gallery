@@ -17,6 +17,7 @@ QString GalleryStyle::sheet()
     QWidget { color: #172c40; font-size: 14px; }
     QMainWindow, QDialog, QWidget#body { background: #f3f6f8; }
     QFrame#bar { background: #ffffff; border-bottom: 1px solid #dbe3ea; }
+    QFrame#reviewBar { background: #e3f5f0; border-bottom: 1px solid #a8d8cb; }
     QFrame#panel { background: #ffffff; border: 1px solid #dbe3ea; border-radius: 14px; }
     QLabel { background: transparent; border: none; }
     QLabel#brand { font-weight: 700; font-size: 19px; }

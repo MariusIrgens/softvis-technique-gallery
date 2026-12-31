@@ -9,6 +9,9 @@ public:
     /*! Lists the six research tools with their closed input schemas. */
     static QJsonArray definitions();
 
+    /*! Describes protocol compatibility without identifying the paper or library. */
+    static QJsonObject status(const QString &state, const QString &message);
+
     /*! Rejects unknown operations, extra keys and ambiguous evidence requests. */
     static bool accepts(const QString &tool, const QJsonObject &arguments);
 

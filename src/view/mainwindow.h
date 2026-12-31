@@ -2,6 +2,7 @@
 
 #include "model/gallerylibrary.h"
 #include "model/importqueue.h"
+#include "model/reviewserver.h"
 
 #include <QMainWindow>
 
@@ -19,6 +20,9 @@ public:
     explicit MainWindow(const QString &settingsFolder = {}, QWidget *parent = nullptr);
 
 protected:
+    /*! Revokes the active review even if other windows remain open. */
+    void closeEvent(QCloseEvent *event) override;
+
     /*! Accepts local PDF and folder drops while the library is idle. */
     void dragEnterEvent(QDragEnterEvent *event) override;
 
@@ -35,6 +39,12 @@ private:
     /*! Shows committed results and recovery options for unfinished jobs. */
     void showPapers();
 
+    /*! Offers a single published paper and reports connection conflicts. */
+    void startReview(const QString &paperId);
+
+    /*! Describes the visible selection without search strings, drafts or paths. */
+    QJsonObject reviewContext() const;
+
     /*! Updates the compact progress button and its full description. */
     void setProgress(const QString &message);
 
@@ -48,6 +58,7 @@ private:
     void handleEmpty();
 
     GalleryLibrary m_library;
+    ReviewServer m_review;
     ImportQueue m_queue;
     QPushButton *m_progress;
     QList<QAction *> m_switches;

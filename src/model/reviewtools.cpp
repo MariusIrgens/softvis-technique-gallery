@@ -1,5 +1,6 @@
 #include "reviewtools.h"
 #include "extractioncontract.h"
+#include "reviewendpoint.h"
 
 /*!
     \class ReviewTools
@@ -85,8 +86,14 @@ QJsonObject ReviewTools::error(const QString &code, const QString &message)
     return {{"error", code}, {"message", message}};
 }
 
+QJsonObject ReviewTools::status(const QString &state, const QString &message)
+{
+    return {{"state", state}, {"message", message}, {"version", ReviewEndpoint::version},
+            {"capabilities", QJsonArray{"context", "paper", "technique", "evidence"}}};
+}
+
 QJsonObject ReviewTools::offline()
 {
-    return {{"state", "no_shared_window"}, {"message", "Open Technique Gallery, select a saved paper "
-             "in Papers and choose Review with Codex. Then call gallery_connect."}};
+    return status("no_shared_window", "Open Technique Gallery, select a saved paper in Papers "
+                  "and choose Review with Codex. Then call gallery_connect.");
 }

@@ -252,6 +252,22 @@ bool GalleryLibrary::appendPublished(const QString &id)
     return true;
 }
 
+QString GalleryLibrary::paperId(int row) const
+{
+    if (row < 0 || row >= m_rows.size())
+        return {};
+    return m_documents.at(m_rows.at(row).first).value("paperId").toString();
+}
+
+QJsonObject GalleryLibrary::publishedPaper(const QString &id) const
+{
+    for (const auto &doc : m_documents) {
+        if (doc.value("paperId") == id)
+            return doc;
+    }
+    return {};
+}
+
 QString GalleryLibrary::sourcePdf(int row) const
 {
     const auto doc = m_documents.at(m_rows.at(row).first);

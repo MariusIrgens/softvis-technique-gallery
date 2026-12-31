@@ -4,8 +4,11 @@
 #include "galleryview.h"
 #include "model/paperstore.h"
 #include "papersdialog.h"
+#include "pdfviewer.h"
+#include "reviewbar.h"
 #include "techniquedetail.h"
 
+#include <QBoxLayout>
 #include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QFileDialog>
@@ -26,7 +29,7 @@
 */
 
 MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
-    : QMainWindow(parent), m_library(settingsFolder)
+    : QMainWindow(parent), m_library(settingsFolder), m_review(m_library, [this] { return reviewContext(); })
 {
     setWindowTitle(tr("Technique Gallery"));
     setWindowIcon(GalleryStyle::icon("grid"));
@@ -49,14 +52,30 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
             QMessageBox::warning(this, tr("Could not open sample"), m_library.error());
     });
 
+    auto *body = new QWidget;
+    auto *layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    auto *reviewBar = new ReviewBar(m_review, m_library);
+    layout->addWidget(reviewBar);
     m_pages = new QStackedWidget;
-    setCentralWidget(m_pages);
+    layout->addWidget(m_pages, 1);
+    setCentralWidget(body);
     m_gallery = new GalleryView(m_library, file);
     file->addSeparator();
     m_imports << file->addAction(tr("Import PDFs…"), QKeySequence("Ctrl+I"), this, [this] { pickSources(false); });
     m_imports << file->addAction(tr("Import Folder…"), this, [this] { pickSources(true); });
     m_papers = file->addAction(tr("Papers and Processing…"), this, &MainWindow::showPapers);
     auto *codex = menuBar()->addMenu(tr("Codex"));
+    codex->addAction(tr("Research chat setup…"), reviewBar, &ReviewBar::showSetup);
+    codex->addAction(tr("Review with Codex…"), this, [this] {
+        const int row = m_pages->currentWidget() == m_detail ? m_detail->currentRow() : m_gallery->currentRow();
+        if (row >= 0)
+            startReview(m_library.paperId(row));
+        else
+            showPapers();
+    });
+    codex->addSeparator();
     for (const bool probe : {false, true}) {
         auto *action = codex->addAction(probe ? tr("Test connection…") : tr("Settings…"));
         action->setMenuRole(QAction::NoRole);
@@ -107,6 +126,12 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
     showLibrary();
 }
 
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    m_review.stop();
+    QMainWindow::closeEvent(event);
+}
+
 void MainWindow::chooseLibrary(bool create)
 {
     const auto message = create ? tr("Choose a new or empty library folder")
@@ -122,6 +147,7 @@ void MainWindow::chooseLibrary(bool create)
 
 void MainWindow::showLibrary()
 {
+    m_review.stop();
     m_reveal->setEnabled(!m_library.folder().isEmpty());
     m_papers->setEnabled(m_reveal->isEnabled());
     for (auto *action : std::as_const(m_imports))
@@ -226,8 +252,59 @@ void MainWindow::startImport(const QStringList &paths, const QStringList &jobs)
 void MainWindow::showPapers()
 {
     PapersDialog dialog(m_library.folder(), m_queue, m_progress->toolTip(), this);
-    if (dialog.exec() == QDialog::Accepted && !dialog.retryIds().isEmpty())
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    if (!dialog.reviewPaperId().isEmpty())
+        startReview(dialog.reviewPaperId());
+    else if (!dialog.retryIds().isEmpty())
         startImport({}, dialog.retryIds());
+}
+
+void MainWindow::startReview(const QString &paperId)
+{
+    const auto error = m_review.start(paperId);
+    if (!error.isEmpty())
+        QMessageBox::warning(this, tr("Cannot start review"), error);
+}
+
+QJsonObject MainWindow::reviewContext() const
+{
+    const auto id = m_review.paperId();
+    const bool detail = m_pages->currentWidget() == m_detail;
+    const int row = detail ? m_detail->currentRow() : m_gallery->currentRow();
+    const auto selected = m_library.paperId(row);
+    QJsonObject context{{"view", detail ? "technique" : "gallery"}, {"paperId", selected},
+                        {"filter", m_gallery->filterState()}};
+    if (selected == id) {
+        context.insert("techniqueId", m_library.technique(row).value("id"));
+        if (detail) {
+            const auto figure = m_library.figures(row).value(m_detail->figureIndex());
+            context.insert("figureId", figure.value("id"));
+            context.insert("figurePage", figure.value("page"));
+        }
+    }
+    for (auto *papers : findChildren<PapersDialog *>()) {
+        if (papers->isVisible())
+            context = {{"view", "papers"}, {"paperId", papers->selectedPaperId()}};
+    }
+    PdfViewer *viewer = nullptr;
+    for (auto *pdf : findChildren<PdfViewer *>()) {
+        if (pdf->isVisible() && (!viewer || !viewer->isActiveWindow()))
+            viewer = pdf;
+    }
+    if (viewer) {
+        const int page = viewer->pageFor(m_library.folder() + "/papers/" + id + "/paper.pdf");
+        if (viewer->isActiveWindow() && !page)
+            return {{"outsideScope", true}};
+        if (page) {
+            if (viewer->isActiveWindow() && context.value("paperId") != id)
+                context = {{"paperId", id}};
+            if (viewer->isActiveWindow())
+                context.insert("view", "pdf");
+            context.insert("pdfPage", page);
+        }
+    }
+    return context;
 }
 
 void MainWindow::setProgress(const QString &message)

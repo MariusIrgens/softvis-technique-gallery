@@ -195,6 +195,17 @@ void GalleryView::refresh(int row)
     m_cards->verticalScrollBar()->setValue(position);
 }
 
+int GalleryView::currentRow() const
+{
+    auto *item = m_cards->currentItem();
+    return item && item->isSelected() ? item->data(Qt::UserRole).toInt() : -1;
+}
+
+QJsonObject GalleryView::filterState() const
+{
+    return {{"category", m_category}, {"termId", m_term}, {"hasSearch", !m_query->text().isEmpty()}};
+}
+
 QList<int> GalleryView::results() const
 {
     return m_results;

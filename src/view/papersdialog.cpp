@@ -43,16 +43,21 @@ PapersDialog::PapersDialog(const QString &root, ImportQueue &queue, const QStrin
     auto *actions = new QHBoxLayout;
     layout->addLayout(actions);
     m_view = GalleryStyle::button(tr("Open PDF"));
+    m_review = GalleryStyle::button(tr("Review with Codex"));
     m_retry = GalleryStyle::button(tr("Retry"));
     m_resume = GalleryStyle::button(tr("Resume batch"));
     auto *pause = GalleryStyle::button(tr("Pause"));
     auto *cancel = GalleryStyle::button(tr("Cancel import"));
     auto *done = GalleryStyle::button(tr("Done"), "primary");
-    for (auto button : {m_view, m_retry, m_resume, pause, cancel})
+    for (auto button : {m_view, m_review, m_retry, m_resume, pause, cancel})
         actions->addWidget(button);
     actions->addStretch();
     actions->addWidget(done);
     connect(m_list, &QListWidget::currentRowChanged, this, &PapersDialog::describe);
+    connect(m_review, &QPushButton::clicked, this, [this] {
+        m_reviewId = selectedPaperId();
+        accept();
+    });
     connect(m_view, &QPushButton::clicked, this, [this] {
         PdfViewer::showPage(this, m_records.value(m_list->currentRow()).value("localPdf").toString(), 1);
     });
@@ -84,6 +89,16 @@ PapersDialog::PapersDialog(const QString &root, ImportQueue &queue, const QStrin
     };
     connect(&queue, &QThread::finished, this, update);
     update();
+}
+
+QString PapersDialog::selectedPaperId() const
+{
+    return m_records.value(m_list->currentRow()).value("paperId").toString();
+}
+
+QString PapersDialog::reviewPaperId() const
+{
+    return m_reviewId;
 }
 
 QStringList PapersDialog::retryIds() const
@@ -122,6 +137,7 @@ void PapersDialog::describe()
 {
     const auto record = m_records.value(m_list->currentRow());
     m_view->setEnabled(record.contains("localPdf"));
+    m_review->setVisible(!record.isEmpty() && !record.value("pending").toBool());
     m_retry->setVisible(!m_queue.isRunning() && record.value("pending").toBool());
     m_retry->setText(record.value("hasReply").toBool() ? tr("Retry save") : tr("Retry extraction"));
     QStringList details;

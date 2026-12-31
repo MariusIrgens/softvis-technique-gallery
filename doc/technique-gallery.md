@@ -1,6 +1,6 @@
 # Technique Gallery
 
-**Product design · Stages 1 and 2 implemented**
+**Product design · Stages 1, 2, 2.5a and 2.5b implemented**
 
 A researcher looking for ways to show software dependencies should be able
 to browse figures, spot an interesting encoding and open its source page.
@@ -16,7 +16,7 @@ for every image and claim.
 [Try Stage 2](#try-stage-2) · [Workflow](#research-workflow) · [Card rules](#which-techniques-get-a-card) ·
 [Classification](#classification) · [Import](#import-and-extraction) ·
 [Codex integration](#codex-integration) ·
-[Research chat proposal](codex-review.md) ·
+[Research chat setup and walkthrough](codex-review.md) ·
 [Shared library](#one-library-for-development-and-packaged-builds) ·
 [Visual First](#visual-first-implementation) ·
 [Acceptance checks](#build-order-and-acceptance-checks)
@@ -65,6 +65,15 @@ has no source PDF.
 
 Stage 2 supports one whole paper per request. The full filter panel, review
 decisions and curation tools described below belong to later stages.
+
+## Try Stages 2.5a and 2.5b
+
+Use **Codex → Research chat setup…** to copy the manual registration
+command. In **Papers**, select a published paper, choose **Review with
+Codex** and copy the prompt into a new local chat. Compare the codes
+before choosing **Allow**. Browse the cards and ask the chat about a
+specific figure or page. Choose **Stop sharing** when done.
+[Setup, privacy and Growing Squares walkthrough](codex-review.md)
 
 ## Scope and decisions
 
@@ -282,9 +291,10 @@ structured reply and keeps the window responsive. Each
 paper gets an independent job. The app owns progress and recovery across
 restarts. No conversation history needs to travel with the library.
 
-The proposed [Codex research chat interface](codex-review.md) gives a
-separate chat access to selected, saved results and their source pages.
-It uses MCP and leaves the extraction workflow independent.
+The [Codex research chat interface](codex-review.md) gives a separate
+chat read-only access to one approved paper, the visible selection and
+requested evidence. The same executable runs as a headless MCP helper
+with `--mcp`. Only the window opens the library. Registration is manual.
 
 The source references below use `fate-for-codex` at commit `343c0e0`.
 
@@ -551,6 +561,10 @@ workflow sends every page together and never silently truncates a paper.
 | --- | --- |
 | 1. Browse | Load the sample response with two corresponding test images. Show one card, read the summaries, change the cover, edit a tag and verify both changes after restart. |
 | 2. Extract | Complete the real-paper milestone. Compare crops with the PDF and open the selected image's page. Include a vector figure and a page with two panels. |
+| 2.5a. Connect | Discover the six tools while the gallery is closed. Pair with a shared window, check the current selection, then stop and verify that access ends. |
+| 2.5b. Explore | Read the four Growing Squares cards, five review issues and three proposals. Compare Figure 9 with page 9 without editing the record. |
+| 2.5c. Collaborate (planned) | Allow navigation separately. Review, reject or apply proposed changes in the gallery. |
+| 2.5d. Search across papers (planned) | Offer a wider scope explicitly and keep notes private in searches and counts. |
 | 3. Classify | Run the network dependency query above. Exercise each of the eleven filters, multiple values, exclusions, unknowns, explicit None and an unapproved term. Ensure conditions cannot match across siblings. |
 | 4. Curate | Run all six card-count cases. Merge, split, remove and restore. Reprocess and check that edits survive. Detach a shared image and verify the other card remains intact. |
 | 5. Scale | Import a nested folder with a duplicate, an unreadable paper and a valid paper with no eligible technique. Interrupt and restart. Verify three distinct outcomes, no duplicate cards and responsive browsing. |

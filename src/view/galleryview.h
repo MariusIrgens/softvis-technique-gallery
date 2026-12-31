@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QWidget>
 
 class GalleryLibrary;
@@ -25,6 +26,12 @@ public:
 
     /*! Returns the library rows in the visible result set. */
     QList<int> results() const;
+
+    /*! Returns the selected library row or minus one for no selection. */
+    int currentRow() const;
+
+    /*! Shares active tag IDs and whether a query is present, excluding its text. */
+    QJsonObject filterState() const;
 
     /*! Restricts results to techniques carrying the chosen term. */
     void filterTag(const QString &category, const QString &id);

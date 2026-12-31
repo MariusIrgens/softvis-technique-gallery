@@ -162,6 +162,16 @@ void TechniqueDetail::open(int row, const QList<int> &results)
     showFigure(m_library.coverIndex(row));
 }
 
+int TechniqueDetail::currentRow() const
+{
+    return m_row;
+}
+
+int TechniqueDetail::figureIndex() const
+{
+    return m_index;
+}
+
 void TechniqueDetail::moveTechnique(int offset)
 {
     const int index = m_results.indexOf(m_row) + offset;

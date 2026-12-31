@@ -20,6 +20,12 @@ public:
     /*! Opens a technique at its cover in the gallery's current result set. */
     void open(int row, const QList<int> &results);
 
+    /*! Returns the library row of the open card. */
+    int currentRow() const;
+
+    /*! Returns the filmstrip position independently of the saved cover. */
+    int figureIndex() const;
+
 signals:
     /*! Returns to the gallery with this row selected. */
     void back(int row);

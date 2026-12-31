@@ -46,6 +46,8 @@ The gallery checks use temporary preferences and libraries.
   versions, invalid figure paths and protection against conflicting edits.
 - `checkContract` covers incomplete responses, broken references, invalid
   crops and a valid zero-result paper.
+- `reviewPaper` checks the read-only projections, separate counts, private
+  fields, revision-specific handles and evidence request validation.
 - `extractPaper` uses a temporary simulated CLI and a four-page vector PDF.
   It checks page order, privacy, deduplication, cancellation, incomplete
   turns, offline save retries, dropped-file consent, both panel colors,
@@ -56,6 +58,31 @@ and page text, renders a vector figure and checks the displayed colors
 before and after jumping to page two in `QPdfView`. It requires no papers
 or Codex account. To run the suite without a desktop session, use
 `QT_QPA_PLATFORM=offscreen ./build/checks/app/starter-checks`.
+
+## Local review check
+
+Build the application and the test executable first. Run the following
+from the project root on macOS. On Linux use the absolute path of the
+Linux application executable for `GALLERY_TEST_HELPER`.
+
+```sh
+GALLERY_TEST_HELPER="$PWD/build/app/Technique Gallery.app/Contents/MacOS/technique-gallery" \
+    ./build/checks/app/starter-checks reviewPaper reviewConnection reviewRevocation
+```
+
+`reviewConnection` needs permission to use local sockets. It skips when
+the helper is unspecified or an existing review is advertised. It launches
+two copies of the supplied executable with `--mcp` and uses a temporary
+window, sample library and generated PDF. It checks discovery while closed,
+denial, matching codes, competing helpers, stale revisions, selection,
+PNG results, PDF text, cropping, stop, a new scope and disconnect.
+`reviewRevocation` checks a second window and an out-of-scope selection.
+It delays a PDF render until after stopping and pairing again, then
+verifies that neither connection receives the old page.
+The test uses a local client and never registers a server in Codex.
+Repeat with the executable inside the installed application to check
+interoperability. For the optional manual chat, follow the
+[Growing Squares walkthrough](codex-review.md#review-growing-squares).
 
 ## Live Stage 2 check
 

@@ -43,12 +43,13 @@ in the build log. Use that same qmake for terminal builds and tests.
 | Qt Widgets | Windows, controls, and interactive scenes with `QGraphicsView` | `widgets` |
 | Qt PDF | Extract text and render pages with `QPdfDocument` | `pdf` |
 | Qt PDF Widgets | Display a document and navigate to a figure in `QPdfView` | `pdfwidgets` |
-| Qt Network | HTTP requests and sockets | `network` |
+| Qt Network | Local review connection with `QLocalServer` and `QLocalSocket` | `network` |
+| Qt Concurrent | Background rendering of requested review evidence | `concurrent` |
 | Qt Multimedia | Sound effects, music, and video playback | `multimedia` |
 | Qt Test | Automated checks in the separate `tests/starter-checks.pro` target | `testlib` |
 
 qmake includes `core` and `gui` by default. The application and the
-[tests](tests.md) add `widgets`, `pdf` and `pdfwidgets`.
+[tests](tests.md) add `widgets`, `pdf`, `pdfwidgets`, `network` and `concurrent`.
 When Qt SVG is installed in a separate Homebrew package, the macOS
 packaging target links it explicitly so `macdeployqt` includes the framework
 for the SVG image plugin. Stage 2 uses the Qt 6.12 PDF rendering overload

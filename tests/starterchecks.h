@@ -22,6 +22,15 @@ private slots:
     /*! Rejects partial responses, invalid references and out-of-bounds crops. */
     void checkContract();
 
+    /*! Verifies review projections, evidence bounds and rejection of private fields. */
+    void reviewPaper();
+
+    /*! Runs a real STDIO helper against a disposable gallery window when supplied. */
+    void reviewConnection();
+
+    /*! Holds a render across revocation and verifies isolation of a new connection. */
+    void reviewRevocation();
+
     /*! Checks PDF text extraction, vector rendering and navigation to a figure. */
     void pdfProcessingAndNavigation();
 };

@@ -50,6 +50,12 @@ public:
     /*! Returns the publication metadata for a technique. */
     QJsonObject paper(int row) const;
 
+    /*! Resolves a selected gallery row to its paper, or empty for no selection. */
+    QString paperId(int row) const;
+
+    /*! Returns the indexed publication snapshot for one exact paper identifier. */
+    QJsonObject publishedPaper(const QString &id) const;
+
     /*! Returns the ordered figures for a technique, with resolved local image paths. */
     QList<QJsonObject> figures(int row) const;
 

@@ -25,6 +25,11 @@ PdfViewer::PdfViewer(QWidget *parent)
     resize(815, 870);
 }
 
+int PdfViewer::pageFor(const QString &path) const
+{
+    return m_view && m_path == path ? m_view->pageNavigator()->currentPage() + 1 : 0;
+}
+
 void PdfViewer::showPage(QWidget *parent, const QString &path, int page)
 {
     auto *window = new PdfViewer(parent);
@@ -52,6 +57,8 @@ void PdfViewer::showPage(QWidget *parent, const QString &path, int page)
     bar->addWidget(width);
     bar->addWidget(fit);
     auto *view = new QPdfView;
+    window->m_path = path;
+    window->m_view = view;
     layout->addWidget(view);
     view->setPageMode(QPdfView::PageMode::SinglePage);
     view->setDocument(doc);

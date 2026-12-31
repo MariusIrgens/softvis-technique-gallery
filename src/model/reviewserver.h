@@ -1,0 +1,84 @@
+#pragma once
+
+#include "reviewendpoint.h"
+
+#include <QLocalServer>
+#include <QSet>
+#include <QTimer>
+#include <functional>
+
+class GalleryLibrary;
+class QLocalSocket;
+
+class ReviewServer final : public QObject
+{
+    Q_OBJECT
+
+public:
+    /*! Binds the window's library and a live, path-free selection provider. */
+    ReviewServer(const GalleryLibrary &library, std::function<QJsonObject()> selection);
+
+    /*! Withdraws the advertisement and disconnects every helper. */
+    ~ReviewServer() override;
+
+    /*! Offers one indexed paper, returning an explanation on failure. */
+    QString start(const QString &paperId);
+
+    /*! Revokes the current offer, challenge and access to in-flight results. */
+    void stop();
+
+    /*! Authorizes the pending helper after the user confirms its code. */
+    void approve();
+
+    /*! Returns the offered identifier for local UI checks. */
+    QString paperId() const;
+
+    /*! Returns the current confirmation code or empty when no challenge is pending. */
+    QString code() const;
+
+    /*! Reports whether a helper has been approved. */
+    bool connected() const;
+
+signals:
+    /*! Refreshes sharing controls following an authorization change. */
+    void changed();
+
+private:
+    /*! Tracks a bounded number of local helper connections. */
+    void acceptClients();
+
+    /*! Checks framing, protocol and credentials before dispatching one call. */
+    void receive(QLocalSocket *socket);
+
+    /*! Handles status, challenge creation and authorized reads. */
+    void dispatch(QLocalSocket *socket, const QString &name, const QJsonObject &args);
+
+    /*! Checks the active folder and committed revision against the indexed copy. */
+    bool current() const;
+
+    /*! Dispatches one worker with only the approved immutable snapshot. */
+    void render(const QJsonObject &args);
+
+    /*! Adds the identifiers required to guard a subsequent read. */
+    QJsonObject identify(QJsonObject result) const;
+
+    /*! Sends a single size-limited response. */
+    static void send(QLocalSocket *socket, const QJsonObject &result);
+
+    const GalleryLibrary &m_library;
+    std::function<QJsonObject()> m_selection;
+    ReviewEndpoint m_endpoint;
+    QLocalServer m_server;
+    QSet<QLocalSocket *> m_clients;
+    QLocalSocket *m_peer = nullptr;
+    QTimer m_challenge;
+    QString m_code;
+    QString m_root;
+    QString m_paperId;
+    QString m_scope;
+    QString m_revision;
+    QJsonObject m_record;
+    QJsonObject m_context;
+    int m_selectionRevision = 0;
+    bool m_rendering = false;
+};

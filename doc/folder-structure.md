@@ -50,6 +50,12 @@ the CLI and managed PDF copies. `PapersDialog` and `PdfViewer` provide
 processing details and source navigation. Editable records live in the
 [selected library](technique-gallery.md#one-library-for-development-and-packaged-builds).
 
+For [research chats](codex-review.md), `src/view/main.cpp` selects the
+headless `McpServer` when invoked with `--mcp`. In a normal window,
+`ReviewBar` shows the pairing controls. Under `src/model/`, `ReviewEndpoint`
+handles private discovery, `ReviewTools` defines the six schemas,
+`ReviewServer` manages authorization and `PaperReview` prepares results.
+
 ## Local builds
 
 The generated Makefile and compiled app live under `build/`. Edit
