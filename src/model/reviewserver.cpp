@@ -3,6 +3,7 @@
 #include "paperreview.h"
 #include "paperstore.h"
 #include "reviewtools.h"
+#include "tagexplorer.h"
 
 #include <QFileInfo>
 #include <QFutureWatcher>
@@ -14,7 +15,7 @@
 
 /*!
     \class ReviewServer
-    \brief Authorizes one local client to read one published paper.
+    \brief Authorizes one client to review a paper or explore library tags.
 
     A challenge is bound to its requesting socket. The window owns the
     scope and can revoke it even while a worker is rendering a page.
@@ -36,18 +37,35 @@ ReviewServer::~ReviewServer()
 
 QString ReviewServer::start(const QString &paperId)
 {
-    if (!m_paperId.isEmpty())
-        return tr("Stop sharing the current paper first.");
     const auto record = m_library.publishedPaper(paperId);
     if (paperId.isEmpty() || record.isEmpty())
         return tr("Choose a published paper in the current library.");
+    return offer(paperId, record);
+}
+
+QString ReviewServer::startTags()
+{
+    if (m_library.folder().isEmpty())
+        return tr("Open a library before sharing its tags.");
+    return offer({}, {});
+}
+
+bool ReviewServer::libraryTags() const
+{
+    return !m_scope.isEmpty() && m_paperId.isEmpty();
+}
+
+QString ReviewServer::offer(const QString &id, const QJsonObject &paper)
+{
+    if (!m_scope.isEmpty())
+        return tr("Stop sharing before starting a new session.");
     const auto error = m_endpoint.publish(m_server);
     if (!error.isEmpty())
         return error;
     m_root = m_library.folder();
-    m_paperId = paperId;
+    m_paperId = id;
     m_scope = QUuid::createUuid().toString(QUuid::Id128);
-    m_record = record;
+    m_record = paper;
     m_revision = QUuid::createUuid().toString(QUuid::Id128);
     emit changed();
     return {};
@@ -55,7 +73,7 @@ QString ReviewServer::start(const QString &paperId)
 
 void ReviewServer::stop()
 {
-    if (m_paperId.isEmpty())
+    if (m_scope.isEmpty())
         return;
     m_challenge.stop();
     m_server.close();
@@ -173,8 +191,29 @@ void ReviewServer::dispatch(QLocalSocket *socket, const QString &name, const QJs
         }
         return send(socket, response);
     }
-    if (!connection && name != "get_context" && (args.value("scopeId") != m_scope || args.value("paperId") != m_paperId))
-        return send(socket, ReviewTools::error("outside_scope", "Use only the paper and scope from gallery_status."));
+    if (m_library.folder() != m_root) {
+        stop();
+        return;
+    }
+    if (!connection && name != "get_context" && args.value("scopeId") != m_scope)
+        return send(socket, ReviewTools::error("outside_scope", "Use the current scope from gallery_status."));
+    if (libraryTags()) {
+        QJsonObject response;
+        if (connection) {
+            response = ReviewTools::status("connected", "Use get_tag_overview to discover category and term IDs.");
+            response.insert("capabilities", QJsonArray{"context", "get_tag_overview", "find_techniques", "get_tag_matrix"});
+        } else if (name == "get_context") {
+            response = context();
+        } else {
+            response = explore(name, args);
+        }
+        response.insert("scope", "library_tags");
+        response.insert("scopeId", m_scope);
+        return send(socket, response);
+    }
+    if (!connection && name != "get_context" && args.value("paperId") != m_paperId)
+        return send(socket, ReviewTools::error("outside_scope", "Only the selected paper is shared. "
+                                              "For library tags choose Codex > Explore library tags."));
 
     const auto record = m_library.publishedPaper(m_paperId);
     if (record != m_record) {
@@ -183,26 +222,51 @@ void ReviewServer::dispatch(QLocalSocket *socket, const QString &name, const QJs
     }
     if (!current() || (args.contains("recordRevision") && args.value("recordRevision") != m_revision))
         return send(socket, ReviewTools::error("stale_record", "Refresh gallery_status or reopen the changed library."));
-    if (connection)
-        return send(socket, identify(ReviewTools::status("connected", "Use get_context or get_paper to begin.")));
-    if (name == "get_context") {
-        auto selection = m_selection();
-        const auto selected = selection.take("paperId").toString();
-        if (selection.take("outsideScope").toBool() || (!selected.isEmpty() && selected != m_paperId))
-            selection = ReviewTools::error("outside_scope", "The current selection is outside the approved paper.");
-        if (selection != m_context || !m_selectionRevision) {
-            m_context = selection;
-            ++m_selectionRevision;
-        }
-        selection.insert("selectionRevision", m_selectionRevision);
-        return send(socket, identify(selection));
+    if (connection) {
+        auto status = ReviewTools::status("connected", "Use get_context or get_paper to begin.");
+        status.insert("capabilities", QJsonArray{"context", "paper", "technique", "evidence"});
+        return send(socket, identify(status));
     }
+    if (name == "get_context")
+        return send(socket, identify(context()));
     const PaperReview review(m_root, m_record);
     if (name == "get_paper")
         return send(socket, identify(review.summary(m_revision)));
     if (name == "get_technique")
         return send(socket, identify(review.technique(args.value("techniqueId").toString(), m_library.vocabulary())));
-    render(args);
+    if (name == "get_evidence")
+        return render(args);
+    send(socket, ReviewTools::error("outside_scope", "Only paper review is approved."));
+}
+
+QJsonObject ReviewServer::context()
+{
+    auto selection = m_selection();
+    if (!libraryTags()) {
+        const auto selected = selection.take("paperId").toString();
+        if (selection.take("outsideScope").toBool() || (!selected.isEmpty() && selected != m_paperId))
+            selection = ReviewTools::error("outside_scope", "The current selection is outside the approved paper.");
+    }
+    if (selection != m_context || !m_selectionRevision) {
+        m_context = selection;
+        ++m_selectionRevision;
+    }
+    selection.insert("selectionRevision", m_selectionRevision);
+    return selection;
+}
+
+QJsonObject ReviewServer::explore(const QString &name, const QJsonObject &args) const
+{
+    if (name != "get_tag_overview" && name != "find_techniques" && name != "get_tag_matrix")
+        return ReviewTools::error("outside_scope", "Only library tags are shared. Offer a single paper to read evidence.");
+    const TagExplorer explorer(m_library, args);
+    if (!explorer.error().isEmpty())
+        return ReviewTools::error("invalid_filter", explorer.error());
+    if (name == "get_tag_overview")
+        return explorer.overview(args.value("category").toString());
+    if (name == "get_tag_matrix")
+        return explorer.matrix(args.value("rowCategory").toString(), args.value("columnCategory").toString());
+    return explorer.find(args.value("offset").toInt(), args.value("limit").toInt(20));
 }
 
 void ReviewServer::render(const QJsonObject &args)
@@ -233,6 +297,7 @@ void ReviewServer::render(const QJsonObject &args)
 
 QJsonObject ReviewServer::identify(QJsonObject result) const
 {
+    result.insert("scope", "paper");
     result.insert("scopeId", m_scope);
     result.insert("paperId", m_paperId);
     result.insert("recordRevision", m_revision);

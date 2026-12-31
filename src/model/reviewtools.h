@@ -6,7 +6,7 @@
 class ReviewTools final
 {
 public:
-    /*! Lists the six research tools with their closed input schemas. */
+    /*! Lists the research tools with their closed input schemas. */
     static QJsonArray definitions();
 
     /*! Describes protocol compatibility without identifying the paper or library. */

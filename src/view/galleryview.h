@@ -4,12 +4,17 @@
 #include <QWidget>
 
 class GalleryLibrary;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QMenu;
 class QPushButton;
 class QSlider;
+class QScrollArea;
+class TagExplorer;
+class TagMatrix;
+class TagSidebar;
 
 class GalleryView final : public QWidget
 {
@@ -60,6 +65,12 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
+    /*! Updates counts, the sidebar and matrix from the same row selection. */
+    void showTags(const TagExplorer &explorer);
+
+    /*! Presents removable filters without expanding the minimum window width. */
+    void showFilters(const TagExplorer &explorer);
+
     /*! Computes the column count and thumbnail geometry. */
     void layoutCards();
 
@@ -67,9 +78,14 @@ private:
     QPushButton *m_location;
     QPushButton *m_import;
     QPushButton *m_papers;
-    QPushButton *m_tag;
-    QString m_category;
-    QString m_term;
+    QJsonObject m_filters;
+    TagSidebar *m_sidebar;
+    TagMatrix *m_matrix;
+    QPushButton *m_tags;
+    QPushButton *m_compare;
+    QComboBox *m_unit;
+    QScrollArea *m_chips;
+    QPushButton *m_clear;
     QLineEdit *m_query;
     QLabel *m_count;
     QSlider *m_size;

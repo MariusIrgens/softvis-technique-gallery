@@ -12,6 +12,9 @@ INCLUDEPATH += $$quote($$PWD/../src)
 RESOURCES += ../assets/gallery.qrc
 
 SOURCES += \
+    ../src/model/tagexplorer.cpp \
+    ../src/view/tagsidebar.cpp \
+    ../src/view/tagmatrix.cpp \
     starterchecks.cpp \
     ../src/model/reviewendpoint.cpp \
     ../src/model/reviewtools.cpp \
@@ -39,6 +42,9 @@ SOURCES += \
     ../src/view/techniqueeditor.cpp
 
 HEADERS += \
+    ../src/model/tagexplorer.h \
+    ../src/view/tagsidebar.h \
+    ../src/view/tagmatrix.h \
     starterchecks.h \
     ../src/model/reviewendpoint.h \
     ../src/model/reviewtools.h \

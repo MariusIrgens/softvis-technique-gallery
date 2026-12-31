@@ -29,6 +29,7 @@ To run just one check, pass its method name to the executable.
 ```sh
 ./build/checks/app/starter-checks browseSample
 ./build/checks/app/starter-checks validateTags
+./build/checks/app/starter-checks exploreTags browseTags
 ./build/checks/app/starter-checks portableLibrary
 ./build/checks/app/starter-checks checkContract
 ./build/checks/app/starter-checks extractPaper
@@ -42,6 +43,11 @@ The gallery checks use temporary preferences and libraries.
   verify the saved changes. [Manual walkthrough](technique-gallery.md#try-stage-1)
 - `validateTags` checks required categories, invalid and legacy terms,
   exclusive **None** values and invalid cover IDs.
+- `exploreTags` checks a PDF-free library, sample visibility, hidden cards,
+  multiple tags, same-card intersections, exclusions, unknown versus None,
+  venue and year, distinct papers, pagination and an edit after publication.
+- `browseTags` switches the sidebar and matrix, swaps axes, selects a
+  count, visits a card and verifies that the search and filters survive.
 - `portableLibrary` checks locking, folder moves, failed switches, previous
   versions, invalid figure paths and protection against conflicting edits.
 - `checkContract` covers incomplete responses, broken references, invalid
@@ -75,7 +81,10 @@ the helper is unspecified or an existing review is advertised. It launches
 two copies of the supplied executable with `--mcp` and uses a temporary
 window, sample library and generated PDF. It checks discovery while closed,
 denial, matching codes, competing helpers, stale revisions, selection,
-PNG results, PDF text, cropping, stop, a new scope and disconnect.
+PNG results, PDF text, cropping, stop, a new scope and disconnect. It
+also exercises all three tag tools, verifies that one-paper approval
+cannot query the library, and checks that tag approval cannot fetch a
+paper or evidence. Search text and personal notes remain local.
 `reviewRevocation` checks a second window and an out-of-scope selection.
 It delays a PDF render until after stopping and pairing again, then
 verifies that neither connection receives the old page.

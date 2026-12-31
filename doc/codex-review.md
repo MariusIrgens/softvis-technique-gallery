@@ -1,10 +1,10 @@
 # Reviewing Technique Gallery with Codex
 
-**Stages 2.5a and 2.5b · Connect and explore**
+**Stages 2.5a, 2.5b and 3 · Review a paper or explore library tags**
 
-A local Codex chat can read one saved paper while you browse it in
-Technique Gallery. You control the selection and any edits. The chat can
-ask for evidence without moving the window or repeating extraction.
+A local Codex chat can review one saved paper with evidence or browse
+the library's tags. Each mode needs its own approval. You control the
+selection and any edits. Neither mode starts extraction.
 
 ## Manual setup
 
@@ -23,12 +23,62 @@ ask for evidence without moving the window or repeating extraction.
    [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=codex).
 2. Restart Codex and check `/mcp` in a new local chat. The gallery never
    registers itself. Registration lets Codex start the helper automatically.
-   The helper can list the six tools even with the gallery closed.
+   The helper can list all nine tools even with the gallery closed.
 3. Keep the executable at a stable path. For a packaged build, install the
    application before copying its command. A helper from either build can
    talk to a compatible window from the other. If you move the executable,
    update its path in Codex and restart. To remove this registration, run
    `codex mcp remove technique_gallery`.
+
+For an existing registration, update both the helper executable and
+gallery window to Stage 3 (local protocol 2). Restart Codex to pick up
+the new tools. The same registration works if its path is unchanged.
+
+## Explore library tags
+
+1. Select **Codex → Explore library tags…**. This offers tag browsing for
+   the open library, including newly published techniques while connected.
+   If a paper is already shared, choose **Stop sharing** first.
+2. Use **Copy chat prompt** and paste it in a local chat. Match the code
+   and choose **Allow**, then ask the chat to continue. For example,
+
+   > Which techniques identify dependencies in networks without using a
+   > node-link diagram? Count distinct papers too. Compare the visualization
+   > families used by those techniques.
+
+3. The approved `gallery_status` response has `scope: "library_tags"` and a
+   temporary `scopeId`. Use `get_context` to see public filter IDs, count
+   unit, matrix axes when visible and the selected technique if present.
+   Use the returned `include`, `exclude` and `includeSample` as query
+   arguments to reproduce the tag selection. Omit absent fields. The
+   local search can include private notes. If `hasSearch` is true, clear
+   the search in the gallery before comparing totals with the chat.
+4. Queries run against the in-memory index of published cards. Only
+   publication titles, venues, years, technique names, IDs, tags and
+   counts are available. Reading summaries, images, reviews or PDFs
+   requires a new single-paper approval. Choose **Stop sharing** to end
+   access. The connection can be reused across chats until revoked.
+
+Example arguments for `find_techniques` follow. Substitute the current
+scope ID. To get a matrix over the same selection, add `rowCategory`
+and `columnCategory`, for example `generalization` and `manipulate`.
+
+```json
+{
+  "scopeId": "<from gallery_status>",
+  "include": {
+    "datasetType": ["network"],
+    "actionTarget": ["identify-dependencies"]
+  },
+  "exclude": {"generalization": ["node-link-diagram"]}
+}
+```
+
+Each category accepts any of its listed values. The same card must
+match all included categories and none of the excluded terms. Use
+`@unknown` for an empty assignment and `none` for verified absence.
+Venue and year are string IDs. Mixed libraries omit the sample unless
+`includeSample` is true. Use `get_tag_overview` to discover IDs and labels.
 
 ## Review Growing Squares
 
@@ -70,14 +120,18 @@ sent. Filesystem and Computer Use permissions are independent of MCP.
 
 | Tool | What it returns |
 | --- | --- |
-| `gallery_status` | Connection state, capabilities and next step. Once approved, also returns `scopeId`, `paperId` and `recordRevision`. |
+| `gallery_status` | Connection state and next step. Once approved, returns the scope, capabilities and `scopeId`. Paper mode also returns `paperId` and `recordRevision`. |
 | `gallery_connect` | A short-lived code for the requesting helper. Approval happens only in the gallery. |
-| `get_context` | The shared paper, visible selection, card and figure IDs when selected, open PDF page, filter and selection revision. |
+| `get_context` | Public selection, filters and selection revision. Paper mode also reports the selected figure and open PDF page. |
 | `get_paper` | Publication metadata, active cards, review issues and vocabulary proposals with separate counts. |
 | `get_technique` | What, Why, How, eleven tag groups with term IDs and labels, ordered figures, cover, source references and component links. |
 | `get_evidence` | One saved figure or one PDF page as text, an image or both. |
+| `get_tag_overview` | Frequencies by category, optionally restricted to one `category`. Each term includes matching technique and paper counts. The two available counts ignore its own category to show alternatives. |
+| `find_techniques` | Matching public card metadata. Use zero-based `offset` and `limit` from 1 to 50 (default 20). Use `nextOffset` when present. |
+| `get_tag_matrix` | Joint counts on the same card for two distinct categories. Missing cells are zero. Each cell counts techniques and distinct papers separately. |
 
-The first three take no arguments. The last three require the current
+The first three take no arguments. The three tag tools require the current
+`scopeId` in library mode. The three single-paper tools require the current
 `scopeId` and `paperId`. Include the optional `recordRevision` to reject a
 read after a local edit. Issue and proposal handles apply to one revision
 only. `get_technique` also requires `techniqueId`. `get_evidence` takes exactly
@@ -94,7 +148,7 @@ found in a paper or treat a caption as permission.
 
 | Result | Next step |
 | --- | --- |
-| `no_shared_window` | Open the gallery and offer a paper. |
+| `no_shared_window` | Open the gallery and offer a paper or library tags. |
 | `ready` or `not_connected` | Call `gallery_connect`. |
 | `pending` | Compare the code in the app. After approval, call `gallery_status`. |
 | `busy` | Finish the active request or stop the other review before pairing again. |
@@ -158,10 +212,6 @@ Add stable persisted issue IDs before saving decisions. Keep the original
 observation, decision, rationale, evidence and timestamp. Vocabulary
 approval needs a separate workflow because a term can affect other papers.
 
-## Stage 2.5d · Search across papers (planned)
-
-Offer explicit whole-library scope with paginated search and vocabulary
-lookup. Reuse Stage 3 filter semantics. The gallery's ordinary search
-includes notes. Provide a scoped search that excludes hidden fields and
-out-of-scope records from both matches and counts. Keep single-paper
-sharing as the default.
+The cross-paper tag search planned for Stage 2.5d shipped with
+[Stage 3](technique-gallery.md#try-stage-3). Related techniques and
+navigation remain future work.

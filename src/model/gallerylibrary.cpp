@@ -246,8 +246,10 @@ bool GalleryLibrary::appendPublished(const QString &id)
     if (doc.isEmpty() || !validatePaper(m_root, id, doc, m_vocabulary))
         return false;
     const auto entries = doc.value("techniques").toArray();
-    for (int i = 0; i < entries.size(); ++i)
-        m_rows.append({int(m_documents.size()), i});
+    for (int i = 0; i < entries.size(); ++i) {
+        if (!entries.at(i).toObject().value("removed").toBool())
+            m_rows.append({int(m_documents.size()), i});
+    }
     m_documents.append(doc);
     return true;
 }
@@ -257,6 +259,11 @@ QString GalleryLibrary::paperId(int row) const
     if (row < 0 || row >= m_rows.size())
         return {};
     return m_documents.at(m_rows.at(row).first).value("paperId").toString();
+}
+
+bool GalleryLibrary::isSample(int row) const
+{
+    return m_documents.at(m_rows.at(row).first).value("sample").toBool();
 }
 
 QJsonObject GalleryLibrary::publishedPaper(const QString &id) const

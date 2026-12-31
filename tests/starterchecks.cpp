@@ -7,9 +7,12 @@
 #include "model/reviewendpoint.h"
 #include "model/reviewserver.h"
 #include "model/reviewtools.h"
+#include "model/tagexplorer.h"
+#include "view/galleryview.h"
 #include "view/pdfviewer.h"
 #include "view/mainwindow.h"
 
+#include <QComboBox>
 #include <QDialog>
 #include <QDragEnterEvent>
 #include <QElapsedTimer>
@@ -36,6 +39,7 @@
 #include <QSlider>
 #include <QSignalSpy>
 #include <QStackedWidget>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QTimer>
@@ -502,6 +506,136 @@ void StarterChecks::pdfProcessingAndNavigation()
     QTRY_COMPARE(visibleColor(), QColor(Qt::blue));
 }
 
+void StarterChecks::exploreTags()
+{
+    QTemporaryDir temp;
+    GalleryLibrary library(temp.path());
+    QVERIFY(library.restore());
+    QCOMPARE(TagExplorer(library).rows().size(), 1);
+    const auto root = library.folder();
+    const QString id = "saved-paper";
+    const auto folder = root + "/papers/" + id;
+    QVERIFY(QDir().mkpath(folder + "/images"));
+    auto doc = library.publishedPaper("sample-matrix");
+    doc.remove("sample");
+    doc.insert("paperId", id);
+    doc.insert("paper", QJsonObject{{"title", "A published paper"}, {"venue", "Test venue"}, {"year", 2003}});
+    QJsonArray figures;
+    for (const auto &value : doc.value("figures").toArray()) {
+        auto image = value.toObject();
+        const auto path = image.value("imagePath").toString();
+        const auto copy = QString(path).replace("sample-matrix", id);
+        QVERIFY(QFile::copy(root + "/" + path, root + "/" + copy));
+        image.insert("imagePath", copy);
+        figures.append(image);
+    }
+    doc.insert("figures", figures);
+    auto first = library.technique(0);
+    first.insert("notes", "LOCAL-NOTE");
+    auto second = first;
+    second.insert("id", "t2");
+    auto tags = second.value("tags").toObject();
+    tags.insert("datasetType", QJsonArray{"tree", "table"});
+    tags.insert("generalization", QJsonArray{"node-link-diagram"});
+    tags.insert("reduce", QJsonArray{"none"});
+    second.insert("tags", tags);
+    auto removed = first;
+    removed.insert("removed", true);
+    removed.insert("id", "deleted");
+    doc.insert("techniques", QJsonArray{first, second, removed});
+    const auto path = folder + "/paper.json";
+    QVERIFY(PaperStore::write(path, doc));
+    QVERIFY(library.appendPublished(id));
+    const TagExplorer all(library);
+    QVERIFY(all.mixed());
+    QCOMPARE(all.rows().size(), 2);
+    QCOMPARE(all.totals().value("papers").toInt(), 1);
+    QCOMPARE(TagExplorer(library, {{"includeSample", true}}).rows().size(), 3);
+    const auto page = all.find(0, 1);
+    QCOMPARE(page.value("nextOffset").toInt(), 1);
+    QCOMPARE(all.find(1, 1).value("results").toArray().first().toObject().value("techniqueId").toString(), "t2");
+    QVERIFY(!ReviewEndpoint::encode(page).contains("LOCAL-NOTE"));
+    const auto cells = all.matrix("actionTarget", "source").value("cells").toArray();
+    QCOMPARE(cells.size(), 1);
+    QCOMPARE(cells.first().toObject().value("techniques").toInt(), 2);
+    QCOMPARE(cells.first().toObject().value("papers").toInt(), 1);
+    QJsonObject filters;
+    TagExplorer::toggle(filters, "datasetType", "network", false);
+    TagExplorer::toggle(filters, "generalization", "node-link-diagram", false);
+    QVERIFY(TagExplorer(library, filters).rows().isEmpty());
+    TagExplorer::toggle(filters, "generalization", "node-link-diagram", true);
+    TagExplorer::toggle(filters, "actionTarget", "identify-dependencies", false);
+    QCOMPARE(TagExplorer(library, filters).rows(), QList<int>{1});
+    TagExplorer::toggle(filters, "generalization", "node-link-diagram", true);
+    TagExplorer::toggle(filters, "datasetType", "tree", false);
+    QCOMPARE(TagExplorer(library, filters).rows().size(), 2);
+    TagExplorer::narrow(filters, "reduce", "@unknown");
+    QCOMPARE(TagExplorer(library, filters).rows(), QList<int>{1});
+    TagExplorer::narrow(filters, "reduce", "none");
+    TagExplorer::narrow(filters, "year", "2003");
+    TagExplorer::narrow(filters, "venue", "Test venue");
+    QCOMPARE(TagExplorer(library, filters).rows(), QList<int>{2});
+    TagExplorer::narrow(filters, "datasetType", "missing");
+    QVERIFY(!TagExplorer(library, filters).error().isEmpty());
+    QCOMPARE(PaperStore::read(path), doc);
+    QVERIFY(!QFileInfo::exists(path + ".previous"));
+    QVERIFY(!QFileInfo::exists(folder + "/paper.pdf"));
+    tags.insert("reduce", QJsonArray{"filter"});
+    QVERIFY(library.update(2, {{"tags", tags}}));
+    const auto updated = TagExplorer(library).overview("reduce").value("categories").toArray().first().toObject();
+    for (const auto &item : updated.value("terms").toArray()) {
+        if (item.toObject().value("id") == "filter")
+            QCOMPARE(item.toObject().value("techniques").toInt(), 1);
+    }
+}
+
+void StarterChecks::browseTags()
+{
+    QTemporaryDir temp;
+    MainWindow window(temp.path());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *view = window.findChild<GalleryView *>();
+    auto *query = view->findChild<QLineEdit *>("search");
+    auto *cards = view->findChild<QListWidget *>("cards");
+    auto *grid = view->findChild<QTableWidget *>("tagMatrix");
+    const auto click = [view](const QString &name) {
+        for (auto *button : view->findChildren<QPushButton *>()) {
+            if (button->text() == name && button->isVisible()) {
+                button->click();
+                return true;
+            }
+        }
+        return false;
+    };
+    QVERIFY(click("Tags"));
+    query->setText("network");
+    auto *network = view->findChild<QPushButton *>("term-datasetType-network");
+    QVERIFY(network);
+    network->click();
+    QCOMPARE(cards->count(), 1);
+    QVERIFY(click("Matrix"));
+    view->findChild<QComboBox *>("countBy")->setCurrentIndex(1);
+    QCOMPARE(grid->rowCount(), 1);
+    QCOMPARE(grid->columnCount(), 1);
+    QVERIFY(grid->item(0, 0));
+    QCOMPARE(grid->item(0, 0)->text(), "1");
+    QVERIFY(click("⇄"));
+    QCOMPARE(view->filterState().value("rowCategory").toString(), "generalization");
+    QTest::mouseClick(grid->viewport(), Qt::LeftButton, {}, grid->visualItemRect(grid->item(0, 0)).center());
+    QVERIFY(cards->isVisible());
+    const auto state = view->filterState();
+    QCOMPARE(state.value("include").toObject().size(), 3);
+    QCOMPARE(query->text(), "network");
+    QTest::mouseClick(cards->viewport(), Qt::LeftButton, {}, cards->visualItemRect(cards->item(0)).center());
+    QTest::keyClick(&window, Qt::Key_Escape);
+    QTRY_VERIFY(cards->isVisible());
+    QCOMPARE(view->filterState(), state);
+    QVERIFY(click("Clear filters"));
+    QVERIFY(!view->filterState().contains("include"));
+    QCOMPARE(query->text(), "network");
+}
+
 void StarterChecks::reviewPaper()
 {
     QTemporaryDir temp;
@@ -537,7 +671,14 @@ void StarterChecks::reviewPaper()
     args.insert("path", "paper.pdf");
     QVERIFY(!ReviewTools::accepts("get_evidence", args));
     QVERIFY(!ReviewTools::accepts("show_in_gallery", {}));
-    QCOMPARE(ReviewTools::definitions().size(), 6);
+    QCOMPARE(ReviewTools::definitions().size(), 9);
+    QJsonObject matrix{{"scopeId", "a"}, {"rowCategory", "actionTarget"}, {"columnCategory", "generalization"}};
+    QVERIFY(ReviewTools::accepts("get_tag_matrix", matrix));
+    matrix.insert("columnCategory", "actionTarget");
+    QVERIFY(!ReviewTools::accepts("get_tag_matrix", matrix));
+    QVERIFY(!ReviewTools::accepts("find_techniques", {{"scopeId", "a"}, {"limit", 51}}));
+    QVERIFY(!ReviewTools::accepts("find_techniques", {{"scopeId", "a"}, {"query", "PRIVATE-NOTE"}}));
+    QVERIFY(!ReviewTools::accepts("find_techniques", {{"scopeId", "a"}, {"include", QJsonObject{{"notes", QJsonArray{"x"}}}}}));
 }
 
 void StarterChecks::reviewConnection()
@@ -582,7 +723,7 @@ void StarterChecks::reviewConnection()
         const auto start = request(*client, "initialize", {{"protocolVersion", "2025-11-25"}});
         QCOMPARE(start.value("protocolVersion").toString(), "2025-11-25");
         client->write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
-        QCOMPARE(request(*client, "tools/list", {}).value("tools").toArray().size(), 6);
+        QCOMPARE(request(*client, "tools/list", {}).value("tools").toArray().size(), 9);
     }
     const auto call = [&request, &first](QString name, QJsonObject args = {}) {
         return request(first, "tools/call", {{"name", name}, {"arguments", args}}).value("structuredContent").toObject();
@@ -633,6 +774,8 @@ void StarterChecks::reviewConnection()
     button("Allow")->click();
     const auto status = call("gallery_status");
     QCOMPARE(status.value("state").toString(), "connected");
+    QCOMPARE(status.value("scope").toString(), "paper");
+    QCOMPARE(call("get_tag_overview", {{"scopeId", status.value("scopeId")}}).value("error").toString(), "outside_scope");
     const auto other = request(second, "tools/call", {{"name", "gallery_connect"}}).value("structuredContent").toObject();
     QCOMPARE(other.value("error").toString(), "busy");
     QVERIFY(!other.contains("code") && !other.contains("paperId"));
@@ -703,6 +846,43 @@ void StarterChecks::reviewConnection()
     QVERIFY(button("Allow"));
     button("Allow")->click();
     QCOMPARE(call("get_paper", scope).value("error").toString(), "outside_scope");
+    button("Stop sharing")->click();
+    QAction *explore = nullptr;
+    for (auto *action : window.findChildren<QAction *>()) {
+        if (action->text() == "Explore library tags…")
+            explore = action;
+    }
+    QVERIFY(explore);
+    explore->trigger();
+    QCOMPARE(call("gallery_connect").value("state").toString(), "pending");
+    QCOMPARE(call("find_techniques", {{"scopeId", "a"}}).value("error").toString(), "not_connected");
+    QVERIFY(button("Allow"));
+    button("Allow")->click();
+    const auto tags = call("gallery_status");
+    QCOMPARE(tags.value("scope").toString(), "library_tags");
+    QVERIFY(!tags.contains("paperId"));
+    const auto sid = tags.value("scopeId");
+    QCOMPARE(call("get_paper", {{"scopeId", sid}, {"paperId", "sample-matrix"}}).value("error").toString(), "outside_scope");
+    QCOMPARE(call("get_evidence", {{"scopeId", sid}, {"paperId", "sample-matrix"}, {"page", 1}})
+                 .value("error").toString(), "outside_scope");
+    QJsonObject filter{{"scopeId", sid}, {"include", QJsonObject{{"datasetType", QJsonArray{"network"}}}}};
+    const auto results = call("find_techniques", filter);
+    QCOMPARE(results.value("techniques").toInt(), 1);
+    QCOMPARE(results.value("papers").toInt(), 1);
+    QVERIFY(!ReviewEndpoint::encode(results).contains("PRIVATE-NOTE"));
+    QVERIFY(!ReviewEndpoint::encode(results).contains(root.toUtf8()));
+    const auto overview = call("get_tag_overview", {{"scopeId", sid}, {"category", "datasetType"}});
+    QCOMPARE(overview.value("categories").toArray().size(), 1);
+    filter.insert("rowCategory", "actionTarget");
+    filter.insert("columnCategory", "generalization");
+    const auto matrix = call("get_tag_matrix", filter);
+    QCOMPARE(matrix.value("cells").toArray().size(), 1);
+    filter.insert("exclude", QJsonObject{{"datasetType", QJsonArray{"not-a-term"}}});
+    QCOMPARE(call("get_tag_matrix", filter).value("error").toString(), "invalid_filter");
+    window.findChild<QLineEdit *>("search")->setText("PRIVATE-NOTE");
+    const auto visible = call("get_context");
+    QVERIFY(visible.value("filter").toObject().value("hasSearch").toBool());
+    QVERIFY(!ReviewEndpoint::encode(visible).contains("PRIVATE-NOTE"));
     for (auto *client : {&first, &second}) {
         client->closeWriteChannel();
         QVERIFY(client->waitForFinished());

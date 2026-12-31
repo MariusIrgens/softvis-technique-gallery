@@ -24,6 +24,12 @@ public:
     /*! Offers one indexed paper, returning an explanation on failure. */
     QString start(const QString &paperId);
 
+    /*! Offers only tag exploration across the current library. */
+    QString startTags();
+
+    /*! Reports whether the open offer is for tag exploration. */
+    bool libraryTags() const;
+
     /*! Revokes the current offer, challenge and access to in-flight results. */
     void stop();
 
@@ -44,6 +50,15 @@ signals:
     void changed();
 
 private:
+    /*! Opens a fresh, exclusive local scope after validating the user's choice. */
+    QString offer(const QString &id, const QJsonObject &paper);
+
+    /*! Restricts a library session to public tag data and bounded matches. */
+    QJsonObject explore(const QString &name, const QJsonObject &args) const;
+
+    /*! Assigns a revision when the visible, authorized context changes. */
+    QJsonObject context();
+
     /*! Tracks a bounded number of local helper connections. */
     void acceptClients();
 

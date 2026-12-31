@@ -53,6 +53,9 @@ public:
     /*! Resolves a selected gallery row to its paper, or empty for no selection. */
     QString paperId(int row) const;
 
+    /*! Identifies bundled example records so research counts can omit them. */
+    bool isSample(int row) const;
+
     /*! Returns the indexed publication snapshot for one exact paper identifier. */
     QJsonObject publishedPaper(const QString &id) const;
 

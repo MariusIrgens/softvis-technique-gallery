@@ -68,6 +68,11 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
     m_papers = file->addAction(tr("Papers and Processing…"), this, &MainWindow::showPapers);
     auto *codex = menuBar()->addMenu(tr("Codex"));
     codex->addAction(tr("Research chat setup…"), reviewBar, &ReviewBar::showSetup);
+    codex->addAction(tr("Explore library tags…"), this, [this] {
+        const auto error = m_review.startTags();
+        if (!error.isEmpty())
+            QMessageBox::warning(this, tr("Cannot share tags"), error);
+    });
     codex->addAction(tr("Review with Codex…"), this, [this] {
         const int row = m_pages->currentWidget() == m_detail ? m_detail->currentRow() : m_gallery->currentRow();
         if (row >= 0)
@@ -273,9 +278,26 @@ QJsonObject MainWindow::reviewContext() const
     const bool detail = m_pages->currentWidget() == m_detail;
     const int row = detail ? m_detail->currentRow() : m_gallery->currentRow();
     const auto selected = m_library.paperId(row);
-    QJsonObject context{{"view", detail ? "technique" : "gallery"}, {"paperId", selected},
-                        {"filter", m_gallery->filterState()}};
-    if (selected == id) {
+    auto filters = m_gallery->filterState();
+    QJsonObject context{{"view", detail ? "technique" : filters.contains("rowCategory") ? "matrix" : "gallery"}};
+    if (m_review.libraryTags()) {
+        context.insert("filter", filters);
+        if (!selected.isEmpty() && (detail || !filters.contains("rowCategory"))) {
+            context.insert("paperId", selected);
+            context.insert("techniqueId", m_library.technique(row).value("id").toString());
+        }
+        return context;
+    }
+    context.insert("paperId", selected);
+    for (const QString side : {"include", "exclude"}) {
+        auto terms = filters.value(side).toObject();
+        terms.remove("year");
+        terms.remove("venue");
+        filters.insert(side, terms);
+    }
+    filters.remove("includeSample");
+    context.insert("filter", filters);
+    if (!selected.isEmpty() && selected == id) {
         context.insert("techniqueId", m_library.technique(row).value("id"));
         if (detail) {
             const auto figure = m_library.figures(row).value(m_detail->figureIndex());

@@ -53,8 +53,13 @@ processing details and source navigation. Editable records live in the
 For [research chats](codex-review.md), `src/view/main.cpp` selects the
 headless `McpServer` when invoked with `--mcp`. In a normal window,
 `ReviewBar` shows the pairing controls. Under `src/model/`, `ReviewEndpoint`
-handles private discovery, `ReviewTools` defines the six schemas,
+handles private discovery, `ReviewTools` defines the nine schemas,
 `ReviewServer` manages authorization and `PaperReview` prepares results.
+
+`TagExplorer` builds a temporary index from `GalleryLibrary` for the
+[Stage 3](technique-gallery.md#try-stage-3) sidebar, matrix and tag tools.
+`GalleryView` owns the active filters. `TagSidebar` and `TagMatrix` display
+the model's counts and report the user's choices.
 
 ## Local builds
 

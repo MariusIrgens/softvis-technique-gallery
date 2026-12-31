@@ -9,7 +9,7 @@ class QLocalServer;
 class ReviewEndpoint final
 {
 public:
-    static constexpr int version = 1;
+    static constexpr int version = 2;
     static constexpr int requestLimit = 16384;
     static constexpr int responseLimit = 4 * 1024 * 1024;
     static constexpr int timeoutMs = 15000;

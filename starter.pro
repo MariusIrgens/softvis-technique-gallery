@@ -28,6 +28,9 @@ PRE_TARGETDEPS += $$quote($$_PRO_FILE_)
 RESOURCES += assets/gallery.qrc
 
 SOURCES += \
+    src/model/tagexplorer.cpp \
+    src/view/tagsidebar.cpp \
+    src/view/tagmatrix.cpp \
     src/view/main.cpp \
     src/model/reviewendpoint.cpp \
     src/model/reviewtools.cpp \
@@ -55,6 +58,9 @@ SOURCES += \
     src/view/techniqueeditor.cpp
 
 HEADERS += \
+    src/model/tagexplorer.h \
+    src/view/tagsidebar.h \
+    src/view/tagmatrix.h \
     src/model/reviewendpoint.h \
     src/model/reviewtools.h \
     src/model/mcpserver.h \

@@ -22,6 +22,12 @@ private slots:
     /*! Rejects partial responses, invalid references and out-of-bounds crops. */
     void checkContract();
 
+    /*! Checks combinations, sample handling, unknowns and counts against existing records. */
+    void exploreTags();
+
+    /*! Exercises the sidebar, search, count selector, matrix drill-down and detail return. */
+    void browseTags();
+
     /*! Verifies review projections, evidence bounds and rejection of private fields. */
     void reviewPaper();
 
