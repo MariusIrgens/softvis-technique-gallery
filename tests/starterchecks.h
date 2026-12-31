@@ -43,6 +43,9 @@ private slots:
     /*! Runs a real STDIO helper against a disposable gallery window when supplied. */
     void reviewConnection();
 
+    /*! Calls the executable from separate local processes with no registered MCP server. */
+    void galleryCommands();
+
     /*! Holds a render across revocation and verifies isolation of a new connection. */
     void reviewRevocation();
 

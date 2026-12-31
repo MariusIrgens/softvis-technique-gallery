@@ -5,6 +5,7 @@
 
 #include <QApplication>
 #include <QBoxLayout>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QDialog>
 #include <QLabel>
@@ -15,8 +16,7 @@
     \class ReviewBar
     \brief Presents the paper offered to Codex and the local confirmation code.
 
-    The researcher can copy setup instructions and a first question without
-    modifying Codex settings or launching an extraction.
+    Copying a gallery command leaves Codex settings and paper imports untouched.
 */
 
 ReviewBar::ReviewBar(ReviewServer &server, const GalleryLibrary &library)
@@ -33,27 +33,23 @@ ReviewBar::ReviewBar(ReviewServer &server, const GalleryLibrary &library)
     labels->addWidget(m_title);
     labels->addWidget(m_message);
     layout->addLayout(labels, 1);
-    m_copy = GalleryStyle::button(tr("Copy chat prompt"));
+    m_copy = GalleryStyle::button(tr("Copy command"));
+    m_navigation = new QCheckBox(tr("Allow navigation"));
+    m_navigation->setObjectName("allowNavigation");
+    m_navigation->setToolTip(tr("Let Codex show suggested techniques in this window for this session. "
+                                "Back returns to your previous view. No edits are made."));
     m_allow = GalleryStyle::button(tr("Allow"), "primary");
     m_stop = GalleryStyle::button(tr("Stop sharing"));
     layout->addWidget(m_copy);
+    layout->addWidget(m_navigation);
     layout->addWidget(m_allow);
     layout->addWidget(m_stop);
     connect(m_copy, &QPushButton::clicked, this, [this] {
-        const auto prompt = m_server.libraryTags()
-                ? tr("Use technique_gallery. Call gallery_status and gallery_connect, show me the code and wait for "
-                     "approval. Then check gallery_status and get_context. Use get_tag_overview, find_techniques "
-                     "and get_tag_matrix to explore my active tag filters. Count techniques and distinct papers "
-                     "separately. Use only gallery tools.")
-                : tr("Use technique_gallery. Call gallery_status and, if ready, "
-            "gallery_connect. Show me the code and wait for me to approve in the gallery. After approval, "
-            "check status and get_context, then use get_paper to list the cards. Use the saved figures "
-            "and PDF pages to answer my questions. Vocabulary decisions are already applied. "
-            "Only use the gallery tools to read the paper.");
-        QApplication::clipboard()->setText(prompt);
-        m_copy->setText(tr("Prompt copied"));
+        QApplication::clipboard()->setText(galleryCommand("connect"));
+        m_copy->setText(tr("Command copied"));
     });
     connect(m_allow, &QPushButton::clicked, &server, &ReviewServer::approve);
+    connect(m_navigation, &QCheckBox::clicked, &server, &ReviewServer::setNavigationAllowed);
     connect(m_stop, &QPushButton::clicked, &server, &ReviewServer::stop);
     connect(&server, &ReviewServer::changed, this, &ReviewBar::refresh);
     refresh();
@@ -70,69 +66,77 @@ void ReviewBar::refresh()
     const auto paper = m_library.publishedPaper(id).value("paper").toObject();
     const auto title = tags ? tr("Library tags · All papers") : paper.value("title").toString(tr("Untitled paper"));
     const bool pending = !m_server.code().isEmpty();
+    m_navigation->setVisible(pending || m_server.connected());
+    m_navigation->setChecked(m_server.navigationAllowed());
     m_copy->setVisible(!pending && !m_server.connected());
-    m_copy->setText(tr("Copy chat prompt"));
+    m_copy->setText(tr("Copy command"));
     m_allow->setVisible(pending);
     m_stop->setText(pending ? tr("Decline") : tr("Stop sharing"));
     const auto shortTitle = m_title->fontMetrics().elidedText(title, Qt::ElideRight, 370);
     m_title->setToolTip(title);
     if (pending) {
         m_title->setText(tr("Match code %1  ·  %2").arg(m_server.code(), shortTitle));
-        m_message->setText(tags ? tr("Match the code to share library tags, filters, titles, venues, years and IDs "
-                                     "across chats on this connection. Notes, PDFs and images stay private.")
-                              : tr("Only allow a matching code. Codex can request this paper’s cards, issues, "
-                              "selection, text and images. Notes stay private. Chats may share this connection."));
+        const auto scope = tags ? tr("Shares library tags, filters, titles, venues, years and IDs. Notes and PDFs stay private.")
+                                : tr("Shares this paper’s cards, selection, text and images. Notes stay private.");
+        m_message->setText(scope + (m_server.commandSession() ? tr(" Allow only a matching code.")
+                                                             : tr(" Other chats may use this MCP connection.")));
     } else if (m_server.connected()) {
         m_title->setText(tr("Sharing with Codex  ·  %1").arg(shortTitle));
-        m_message->setText(tags ? tr("Read-only access to library tags and publication details, including new imports.")
-                               : tr("Read-only access to this paper. Stop sharing when you finish your review."));
+        const auto scope = tags ? tr("Read-only access to tags and publication details, including new imports.")
+                                : tr("Read-only access to this paper.");
+        m_message->setText(scope + (m_server.commandSession() ? tr(" Ends after 30 minutes of inactivity.")
+                                                             : tr(" Stop sharing when you finish.")));
     } else {
         m_title->setText(tr("Ready for Codex  ·  %1").arg(shortTitle));
-        m_message->setText(tr("Paste the prompt into a local Codex chat, then match the code here. "
-                              "For first-time setup, open Codex → Research chat setup."));
+        m_message->setText(tr("Paste the command into a local Codex chat, then match the code here."));
     }
     show();
+}
+
+QString ReviewBar::galleryCommand(const QString &action)
+{
+    auto path = QCoreApplication::applicationFilePath();
+    return "'" + path.replace("'", "'\\''") + "' gallery " + action + " --json";
 }
 
 void ReviewBar::showSetup()
 {
     QDialog dialog(window());
-    dialog.setWindowTitle(tr("Research chat setup"));
-    dialog.setMinimumWidth(550);
+    dialog.setWindowTitle(tr("Gallery commands"));
+    dialog.setMinimumWidth(590);
     auto *layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(24, 22, 24, 22);
     layout->setSpacing(12);
-    layout->addWidget(GalleryStyle::label(tr("Connect a local Codex chat"), "heading"));
-    layout->addWidget(GalleryStyle::label(tr("1. Run the command below in Terminal, or add a STDIO server named "
-                                               "technique_gallery in Codex settings. Use this executable and "
-                                               "the single argument --mcp."), "summary"));
-    const auto path = QCoreApplication::applicationFilePath();
-    auto *field = new QLineEdit(path);
+    layout->addWidget(GalleryStyle::label(tr("Use the gallery from a local chat"), "heading"));
+    layout->addWidget(GalleryStyle::label(tr("1. Choose Codex → Explore library tags or open a paper and choose "
+                                              "Review with Codex."), "summary"));
+    layout->addWidget(GalleryStyle::label(tr("2. In the sharing bar, choose Copy command and paste it into your "
+                                              "local Codex chat. No registration or restart is needed."), "summary"));
+    layout->addWidget(GalleryStyle::label(tr("3. Match the six-digit code and choose Allow. Enable Allow navigation "
+                                              "if you want Codex to show recommendations. Stop sharing ends access."), "summary"));
+    layout->addWidget(GalleryStyle::label(tr("Check the connection"), "title"));
+    auto *field = new QLineEdit(galleryCommand("status"));
     field->setReadOnly(true);
-    field->setAccessibleName(tr("MCP server executable"));
+    field->setAccessibleName(tr("Gallery status command"));
     field->setCursorPosition(0);
     layout->addWidget(field);
-    const auto command = "codex mcp add technique_gallery -- '" + QString(path).replace("'", "'\\''") + "' --mcp";
-    auto *commandLabel = GalleryStyle::label(command, "muted");
-    commandLabel->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
-    layout->addWidget(commandLabel);
-    layout->addWidget(GalleryStyle::label(tr("2. Restart Codex and check /mcp in a new local chat. "
-                                               "Keep the executable at this path. An installed copy can also "
-                                               "connect to a development window."), "summary"));
-    layout->addWidget(GalleryStyle::label(tr("3. Choose Codex → Explore library tags or select a saved paper "
-                                               "in Papers and choose Review with Codex. "
-                                               "Copy the chat prompt. Allow only a matching code. "
-                                               "Stop sharing to end access for all chats on this connection."), "summary"));
+    layout->addWidget(GalleryStyle::label(tr("Use gallery --help with this executable to list read-only commands."), "muted"));
     auto *buttons = new QHBoxLayout;
-    auto *copy = GalleryStyle::button(tr("Copy setup command"));
+    auto *copy = GalleryStyle::button(tr("Copy status command"));
+    auto *executable = GalleryStyle::button(tr("Copy executable path"));
     auto *done = GalleryStyle::button(tr("Done"), "primary");
     buttons->addWidget(copy);
+    buttons->addWidget(executable);
     buttons->addStretch();
     buttons->addWidget(done);
     layout->addLayout(buttons);
-    connect(copy, &QPushButton::clicked, &dialog, [copy, command] {
-        QApplication::clipboard()->setText(command);
+    connect(copy, &QPushButton::clicked, &dialog, [copy] {
+        QApplication::clipboard()->setText(galleryCommand("status"));
         copy->setText(tr("Command copied"));
+    });
+    connect(executable, &QPushButton::clicked, &dialog, [executable] {
+        QApplication::clipboard()->setText(QCoreApplication::applicationFilePath());
+        executable->setText(tr("Path copied"));
     });
     connect(done, &QPushButton::clicked, &dialog, &QDialog::accept);
     dialog.exec();

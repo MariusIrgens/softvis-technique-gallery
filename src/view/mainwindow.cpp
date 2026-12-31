@@ -8,6 +8,7 @@
 #include "reviewbar.h"
 #include "techniquedetail.h"
 
+#include <QApplication>
 #include <QBoxLayout>
 #include <QDesktopServices>
 #include <QDragEnterEvent>
@@ -57,6 +58,7 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     auto *reviewBar = new ReviewBar(m_review, m_library);
+    connect(&m_review, &ReviewServer::previewRequested, this, &MainWindow::showSuggestion, Qt::DirectConnection);
     layout->addWidget(reviewBar);
     m_pages = new QStackedWidget;
     layout->addWidget(m_pages, 1);
@@ -67,14 +69,15 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
     m_imports << file->addAction(tr("Import Folder…"), this, [this] { pickSources(true); });
     m_papers = file->addAction(tr("Papers and Processing…"), this, &MainWindow::showPapers);
     auto *codex = menuBar()->addMenu(tr("Codex"));
-    codex->addAction(tr("Research chat setup…"), reviewBar, &ReviewBar::showSetup);
+    codex->addAction(tr("Gallery commands…"), reviewBar, &ReviewBar::showSetup);
     codex->addAction(tr("Explore library tags…"), this, [this] {
         const auto error = m_review.startTags();
         if (!error.isEmpty())
             QMessageBox::warning(this, tr("Cannot share tags"), error);
     });
     codex->addAction(tr("Review with Codex…"), this, [this] {
-        const int row = m_pages->currentWidget() == m_detail ? m_detail->currentRow() : m_gallery->currentRow();
+        const auto *detail = qobject_cast<TechniqueDetail *>(m_pages->currentWidget());
+        const int row = detail ? detail->currentRow() : m_gallery->currentRow();
         if (row >= 0)
             startReview(m_library.paperId(row));
         else
@@ -153,6 +156,11 @@ void MainWindow::chooseLibrary(bool create)
 void MainWindow::showLibrary()
 {
     m_review.stop();
+    if (m_suggestion) {
+        m_pages->removeWidget(m_suggestion);
+        m_suggestion->deleteLater();
+        m_suggestion = nullptr;
+    }
     m_reveal->setEnabled(!m_library.folder().isEmpty());
     m_papers->setEnabled(m_reveal->isEnabled());
     for (auto *action : std::as_const(m_imports))
@@ -277,11 +285,36 @@ void MainWindow::startReview(const QString &paperId)
         QMessageBox::warning(this, tr("Cannot start review"), error);
 }
 
+void MainWindow::showSuggestion(int row, int figure, const QString &reason, bool &displayed)
+{
+    if (!isVisible() || QApplication::activeModalWidget() || QApplication::activePopupWidget())
+        return;
+    if (!m_suggestion) {
+        m_suggestion = new TechniqueDetail(m_library, TechniqueDetail::Mode::Suggestion);
+        m_suggestion->setObjectName("codexSuggestion");
+        m_pages->addWidget(m_suggestion);
+        connect(m_suggestion, &TechniqueDetail::back, this, [this] {
+            m_pages->setCurrentWidget(m_previousPage);
+            m_pages->removeWidget(m_suggestion);
+            m_suggestion->deleteLater();
+            m_suggestion = nullptr;
+        });
+    }
+    if (m_pages->currentWidget() != m_suggestion)
+        m_previousPage = m_pages->currentWidget();
+    m_suggestion->open(row, {row}, figure, reason);
+    m_pages->setCurrentWidget(m_suggestion);
+    if (isMinimized())
+        showNormal();
+    raise();
+    displayed = true;
+}
+
 QJsonObject MainWindow::reviewContext() const
 {
     const auto id = m_review.paperId();
-    const bool detail = m_pages->currentWidget() == m_detail;
-    const int row = detail ? m_detail->currentRow() : m_gallery->currentRow();
+    const auto *detail = qobject_cast<TechniqueDetail *>(m_pages->currentWidget());
+    const int row = detail ? detail->currentRow() : m_gallery->currentRow();
     const auto selected = m_library.paperId(row);
     auto filters = m_gallery->filterState();
     QJsonObject context{{"view", detail ? "technique" : filters.contains("rowCategory") ? "matrix" : "gallery"}};
@@ -305,7 +338,7 @@ QJsonObject MainWindow::reviewContext() const
     if (!selected.isEmpty() && selected == id) {
         context.insert("techniqueId", m_library.technique(row).value("id"));
         if (detail) {
-            const auto figure = m_library.figures(row).value(m_detail->figureIndex());
+            const auto figure = m_library.figures(row).value(detail->figureIndex());
             context.insert("figureId", figure.value("id"));
             context.insert("figurePage", figure.value("page"));
         }

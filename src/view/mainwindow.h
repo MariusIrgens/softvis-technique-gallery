@@ -45,6 +45,9 @@ private:
     /*! Describes the visible selection without search strings, drafts or paths. */
     QJsonObject reviewContext() const;
 
+    /*! Shows a temporary recommendation without replacing the current card, filters or editor. */
+    void showSuggestion(int row, int figure, const QString &reason, bool &displayed);
+
     /*! Updates the compact progress button and its full description. */
     void setProgress(const QString &message);
 
@@ -67,5 +70,7 @@ private:
     QStackedWidget *m_pages;
     GalleryView *m_gallery;
     TechniqueDetail *m_detail;
+    TechniqueDetail *m_suggestion = nullptr;
+    QWidget *m_previousPage = nullptr;
     QAction *m_reveal;
 };

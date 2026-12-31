@@ -5,7 +5,7 @@
 
 /*!
     \class ReviewTools
-    \brief Defines the read-only research interface shared by both processes.
+    \brief Defines the research queries and optional display action.
 
     The window grants either one-paper review or library tag access.
 */
@@ -19,7 +19,8 @@ QJsonArray ReviewTools::definitions()
     const auto add = [&tools](QString name, QString description, QJsonObject properties = {}, QJsonArray required = {}) {
         const QJsonObject schema{{"type", "object"}, {"properties", properties}, {"required", required},
                                  {"additionalProperties", false}};
-        const QJsonObject hints{{"readOnlyHint", name != "gallery_connect"}, {"destructiveHint", false},
+        const QJsonObject hints{{"readOnlyHint", name != "gallery_connect" && name != "show_in_gallery"},
+                                {"destructiveHint", false},
                                 {"openWorldHint", false}};
         tools.append(QJsonObject{{"name", name}, {"description", description}, {"inputSchema", schema},
                                  {"annotations", hints}});
@@ -36,6 +37,13 @@ QJsonArray ReviewTools::definitions()
     technique.insert("techniqueId", id);
     add("get_technique", "Inspect a card including What, Why, How, ordered figures, cover, terms and evidence.",
         technique, {"scopeId", "paperId", "techniqueId"});
+    auto show = technique;
+    show.insert("figureId", id);
+    show.insert("reason", id);
+    add("show_in_gallery", "With Allow navigation enabled, preview a recommendation in the gallery. "
+        "Use paperId and techniqueId from find_techniques or the shared paper. Optionally explain how the "
+        "design fits the user's task in reason (plain text, up to 256 characters). Only paper mode accepts "
+        "figureId. No record, cover or filters are changed.", show, {"scopeId", "paperId", "techniqueId"});
     auto evidence = scope;
     evidence.insert("figureId", id);
     evidence.insert("page", QJsonObject{{"type", "integer"}, {"minimum", 1}});

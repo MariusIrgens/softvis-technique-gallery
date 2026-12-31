@@ -12,9 +12,11 @@
 #include "view/gallerystyle.h"
 #include "view/galleryview.h"
 #include "view/papersdialog.h"
+#include "view/techniquedetail.h"
 #include "view/pdfviewer.h"
 #include "view/mainwindow.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDragEnterEvent>
@@ -993,7 +995,7 @@ void StarterChecks::reviewPaper()
     args.insert("path", "paper.pdf");
     QVERIFY(!ReviewTools::accepts("get_evidence", args));
     QVERIFY(!ReviewTools::accepts("show_in_gallery", {}));
-    QCOMPARE(ReviewTools::definitions().size(), 9);
+    QCOMPARE(ReviewTools::definitions().size(), 10);
     QJsonObject matrix{{"scopeId", "a"}, {"rowCategory", "actionTarget"}, {"columnCategory", "generalization"}};
     QVERIFY(ReviewTools::accepts("get_tag_matrix", matrix));
     matrix.insert("columnCategory", "actionTarget");
@@ -1045,7 +1047,7 @@ void StarterChecks::reviewConnection()
         const auto start = request(*client, "initialize", {{"protocolVersion", "2025-11-25"}});
         QCOMPARE(start.value("protocolVersion").toString(), "2025-11-25");
         client->write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
-        QCOMPARE(request(*client, "tools/list", {}).value("tools").toArray().size(), 9);
+        QCOMPARE(request(*client, "tools/list", {}).value("tools").toArray().size(), 10);
     }
     const auto call = [&request, &first](QString name, QJsonObject args = {}) {
         return request(first, "tools/call", {{"name", name}, {"arguments", args}}).value("structuredContent").toObject();
@@ -1146,6 +1148,38 @@ void StarterChecks::reviewConnection()
     args.insert("format", "image");
     const auto region = evidence(args);
     QVERIFY(!region.second.isNull() && !region.first.contains("text"));
+    auto *navigation = window.findChild<QCheckBox *>("allowNavigation");
+    QVERIFY(navigation && navigation->isVisible() && !navigation->isChecked());
+    auto target = scope;
+    target.insert("techniqueId", "t1");
+    target.insert("figureId", "f1");
+    target.insert("reason", "Use this matrix to compare dependencies.");
+    QCOMPARE(call("show_in_gallery", target).value("error").toString(), "navigation_disabled");
+    navigation->click();
+    QVERIFY(call("gallery_status").value("navigationAllowed").toBool());
+    auto invalid = target;
+    invalid.insert("paperId", "other");
+    QCOMPARE(call("show_in_gallery", invalid).value("error").toString(), "outside_scope");
+    invalid = target;
+    invalid.insert("figureId", "absent");
+    QCOMPARE(call("show_in_gallery", invalid).value("error").toString(), "unknown_figure");
+    QDialog editor(&window);
+    editor.setModal(true);
+    editor.show();
+    QCOMPARE(call("show_in_gallery", target).value("error").toString(), "busy");
+    editor.close();
+    QVERIFY(call("show_in_gallery", target).value("displayed").toBool());
+    auto *preview = window.findChild<TechniqueDetail *>("codexSuggestion");
+    QVERIFY(preview && preview->isVisible());
+    QCOMPARE(call("get_context").value("figureId").toString(), "f1");
+    QVERIFY(!button("Edit technique") && !button("Edit tags"));
+    bool explanation = false;
+    for (auto *label : preview->findChildren<QLabel *>())
+        explanation |= label->text() == target.value("reason").toString();
+    QVERIFY(explanation);
+    QVERIFY(button("←  Back"));
+    button("←  Back")->click();
+    QCOMPARE(call("get_context").value("figureId").toString(), "f2");
     QCOMPARE(PaperStore::read(dir + "/paper.json"), before);
     auto *cover = window.findChild<QPushButton *>("cover");
     QVERIFY(cover && cover->isEnabled());
@@ -1182,6 +1216,7 @@ void StarterChecks::reviewConnection()
     button("Allow")->click();
     const auto tags = call("gallery_status");
     QCOMPARE(tags.value("scope").toString(), "library_tags");
+    QVERIFY(!tags.value("navigationAllowed").toBool());
     QVERIFY(!tags.contains("paperId"));
     const auto sid = tags.value("scopeId");
     QCOMPARE(call("get_paper", {{"scopeId", sid}, {"paperId", "sample-matrix"}}).value("error").toString(), "outside_scope");
@@ -1205,6 +1240,16 @@ void StarterChecks::reviewConnection()
     const auto visible = call("get_context");
     QVERIFY(visible.value("filter").toObject().value("hasSearch").toBool());
     QVERIFY(!ReviewEndpoint::encode(visible).contains("PRIVATE-NOTE"));
+    navigation->click();
+    QJsonObject suggestion{{"scopeId", sid}, {"paperId", "sample-matrix"}, {"techniqueId", "t1"}};
+    const auto shown = call("show_in_gallery", suggestion);
+    QVERIFY(shown.value("displayed").toBool());
+    QVERIFY(!shown.contains("figureId") && !shown.contains("notes"));
+    QVERIFY(button("←  Back"));
+    button("←  Back")->click();
+    QCOMPARE(window.findChild<QLineEdit *>("search")->text(), "PRIVATE-NOTE");
+    navigation->click();
+    QCOMPARE(call("show_in_gallery", suggestion).value("error").toString(), "navigation_disabled");
     for (auto *client : {&first, &second}) {
         client->closeWriteChannel();
         QVERIFY(client->waitForFinished());
@@ -1212,6 +1257,110 @@ void StarterChecks::reviewConnection()
     }
     QTRY_VERIFY(ReviewEndpoint::discover().isEmpty());
     QVERIFY(!button("Stop sharing"));
+}
+
+void StarterChecks::galleryCommands()
+{
+    const auto helper = qEnvironmentVariable("GALLERY_TEST_HELPER");
+    if (helper.isEmpty() || !ReviewEndpoint::discover().isEmpty())
+        QSKIP("Run with the application executable and no other active gallery offer.");
+    QTemporaryDir temp;
+    GalleryLibrary library(temp.path());
+    QVERIFY(library.restore());
+    QVERIFY(library.update(0, {{"notes", "PRIVATE-NOTE"}}));
+    QJsonObject filter{{"include", QJsonObject{{"datasetType", QJsonArray{"network"}}}},
+                       {"rowCategory", "datasetType"}, {"columnCategory", "marks"}, {"hasSearch", true}};
+    int displayed = -1;
+    ReviewServer server(library, [&filter] {
+        return QJsonObject{{"paperId", "sample-matrix"}, {"techniqueId", "t1"}, {"filter", filter}};
+    });
+    connect(&server, &ReviewServer::previewRequested, this, [&displayed](int row, int, const QString &, bool &ok) {
+        displayed = row;
+        ok = true;
+    }, Qt::DirectConnection);
+    const auto run = [&helper](QStringList args, const QString &thread = "test-chat-one") {
+        QProcess process;
+        auto env = QProcessEnvironment::systemEnvironment();
+        if (thread.isEmpty())
+            env.remove("CODEX_THREAD_ID");
+        else
+            env.insert("CODEX_THREAD_ID", thread);
+        process.setProcessEnvironment(env);
+        process.start(helper, QStringList{"gallery", "--json"} + args);
+        if (!process.waitForStarted() || !QTest::qWaitFor([&process] {
+                return process.state() == QProcess::NotRunning;
+            }, 10000))
+            return QJsonObject{};
+        return QJsonDocument::fromJson(process.readAllStandardOutput()).object();
+    };
+    QCOMPARE(run({"--help"}).value("tools").toArray().size(), 10);
+    QCOMPARE(run({"status"}).value("state").toString(), "no_shared_window");
+    QVERIFY(server.startTags().isEmpty());
+    QCOMPARE(run({"status"}).value("state").toString(), "ready");
+    QVERIFY(server.code().isEmpty());
+    const auto pending = run({"connect"});
+    QCOMPARE(pending.value("state").toString(), "pending");
+    QCOMPARE(pending.value("code").toString().size(), 6);
+    QCOMPARE(pending.value("code").toString(), server.code());
+    QVERIFY(!pending.contains("session") && !pending.contains("scopeId"));
+    QCOMPARE(run({"context"}).value("error").toString(), "not_connected");
+    const auto other = run({"connect"}, "test-chat-two");
+    QCOMPARE(other.value("error").toString(), "busy");
+    QVERIFY(!other.contains("code"));
+    server.approve();
+    QVERIFY(server.connected());
+    QCOMPARE(run({"status"}).value("scope").toString(), "library_tags");
+    QCOMPARE(run({"context"}).value("filter").toObject(), filter);
+    QCOMPARE(run({"tags"}, "test-chat-two").value("error").toString(), "busy");
+    QCOMPARE(run({"paper"}).value("error").toString(), "outside_scope");
+    const auto tags = run({"tags", "--args", "{\"category\":\"marks\"}"});
+    QCOMPARE(tags.value("categories").toArray().size(), 1);
+    QCOMPARE(tags.value("techniques").toInt(), 1);
+    QCOMPARE(tags.value("papers").toInt(), 1);
+    QVERIFY(tags.contains("notice"));
+    const auto matrix = run({"matrix"});
+    QCOMPARE(matrix.value("rowCategory").toString(), "datasetType");
+    QCOMPARE(matrix.value("columnCategory").toString(), "marks");
+    QCOMPARE(matrix.value("cells").toArray().size(), 1);
+    const auto matches = run({"find"});
+    QCOMPARE(matches.value("techniques").toInt(), 1);
+    const auto match = matches.value("results").toArray().first().toObject();
+    const QJsonObject target{{"paperId", match.value("paperId")}, {"techniqueId", match.value("techniqueId")}};
+    const QStringList show{"show", "--args", QString::fromUtf8(ReviewEndpoint::encode(target))};
+    QCOMPARE(run(show).value("error").toString(), "navigation_disabled");
+    server.setNavigationAllowed(true);
+    QCOMPARE(run(show, "test-chat-two").value("error").toString(), "busy");
+    QCOMPARE(displayed, -1);
+    QVERIFY(run(show).value("displayed").toBool());
+    QCOMPARE(displayed, 0);
+    const auto data = ReviewEndpoint::encode(matches);
+    QVERIFY(!data.contains("PRIVATE-NOTE") && !data.contains(library.folder().toUtf8()));
+    QVERIFY(!data.contains("test-chat-one"));
+    filter.insert("exclude", filter.value("include"));
+    QCOMPARE(run({"find"}).value("techniques").toInt(-1), 0);
+    QCOMPARE(run({"find", "--all"}).value("techniques").toInt(), 1);
+    QCOMPARE(run({"tags", "--args", "[]"}).value("error").toString(), "invalid_arguments");
+    QCOMPARE(run({"find", "--args", "{\"limit\":51}"}).value("error").toString(), "invalid_arguments");
+    server.stop();
+    QCOMPARE(run({"status"}).value("state").toString(), "no_shared_window");
+    QVERIFY(server.start(library.paperId(0)).isEmpty());
+    QCOMPARE(run({"context"}).value("error").toString(), "not_connected");
+    const auto terminal = run({"connect"}, {});
+    const auto key = terminal.value("session").toString();
+    QVERIFY(!key.isEmpty());
+    server.approve();
+    QCOMPARE(run({"status"}).value("error").toString(), "busy");
+    const auto outside = [&run, &key](QStringList args) {
+        return run(args + QStringList{"--session", key}, {});
+    };
+    QCOMPARE(outside({"tags"}).value("error").toString(), "outside_scope");
+    QCOMPARE(outside({"paper"}).value("techniques").toArray().size(), 1);
+    const auto card = outside({"technique", "--args", "{\"techniqueId\":\"t1\"}"});
+    QCOMPARE(card.value("coverId").toString(), "f1");
+    const auto image = outside({"evidence", "--args", "{\"figureId\":\"f1\",\"format\":\"image\"}"});
+    QCOMPARE(image.value("_image").toObject().value("mimeType").toString(), "image/png");
+    server.stop();
+    QCOMPARE(outside({"paper"}).value("error").toString(), "not_connected");
 }
 
 void StarterChecks::reviewRevocation()

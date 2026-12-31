@@ -70,9 +70,8 @@ Stage 2 processes one whole paper per request. The gallery applies
 
 ## Try Stages 2.5a and 2.5b
 
-Use **Codex → Research chat setup…** to copy the manual registration
-command. In **Papers**, select a published paper, choose **Review with
-Codex** and copy the prompt into a new local chat. Compare the codes
+In **Papers**, select a published paper, choose **Review with Codex**,
+then use **Copy command** and paste it into a local chat. Compare the codes
 before choosing **Allow**. Browse the cards and ask the chat about a
 specific figure or page. Choose **Stop sharing** when done.
 [Setup, privacy and Growing Squares walkthrough](codex-review.md)
@@ -105,7 +104,10 @@ Saved tag edits take effect when you return from a card.
    excluded by default. Use **Include sample technique** below the sidebar
    to bring it back. A sample-only library still displays its example.
 6. To browse together, use [Codex → Explore library tags…](codex-review.md#explore-library-tags).
-   This is a separate read-only permission from sharing one paper.
+   Use **Copy command**, paste it in your local chat and approve the
+   matching code. Enable **Allow navigation** to let the chat
+   [show a recommendation](codex-review.md#show-a-recommendation) in the window.
+   Sharing a paper and its evidence requires separate approval.
 
 ## Scope and decisions
 
@@ -368,9 +370,10 @@ restarts. No conversation history needs to travel with the library.
 
 The [Codex research chat interface](codex-review.md) gives a separate
 chat read-only access to either one approved paper and its evidence or
-library tags and publication metadata. The same executable runs as a
-headless MCP helper with `--mcp`. Only the window opens the library.
-Registration is manual.
+library tags and publication metadata. **Codex → Gallery commands…**
+provides the executable path and a status command. Local commands need
+no registration. The optional `--mcp` interface is still available.
+Only the window opens the library.
 
 The source references below use `fate-for-codex` at commit `343c0e0`.
 
@@ -647,7 +650,7 @@ workflow sends every page together and never silently truncates a paper.
 | 2. Extract | Complete the real-paper milestone. Compare crops with the PDF and open the selected image's page. Include a vector figure and a page with two panels. |
 | 2.5a. Connect | Discover the tools while the gallery is closed. Pair with a shared window, check the current selection, then stop and verify that access ends. |
 | 2.5b. Explore | Read the Growing Squares cards, extraction notes and vocabulary decisions. Compare Figure 9 with page 9 without editing the record. |
-| 2.5c. Collaborate (planned) | Allow navigation separately. Review, reject or apply proposed changes in the gallery. |
+| 2.5c. Collaborate | Allow navigation separately. Preview a suggested technique and return to the previous view. Editing through chat remains planned. |
 | 2.5d. Search across papers (delivered with Stage 3) | Offer a separate tag scope explicitly and keep notes private in searches and counts. |
 | 3. Browse tags | Run the network dependency query above. Exercise all eleven categories, venue, year, multiple values, exclusions, unknowns and explicit None. Check matrix drill-down, distinct paper counts and agreement with MCP. Conditions must match on the same technique. |
 | 3.5. Grow vocabulary | Open a copy with outstanding suggestions offline. Verify automatic tags in search, the matrix and Codex. Reopen to check that edits survive and terms appear once. |

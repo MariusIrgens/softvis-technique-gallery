@@ -16,6 +16,8 @@ SOURCES += \
     ../src/view/tagsidebar.cpp \
     ../src/view/tagmatrix.cpp \
     starterchecks.cpp \
+    ../src/model/reviewclient.cpp \
+    ../src/model/gallerycommand.cpp \
     ../src/model/reviewendpoint.cpp \
     ../src/model/reviewtools.cpp \
     ../src/model/mcpserver.cpp \
@@ -47,6 +49,8 @@ HEADERS += \
     ../src/view/tagsidebar.h \
     ../src/view/tagmatrix.h \
     starterchecks.h \
+    ../src/model/reviewclient.h \
+    ../src/model/gallerycommand.h \
     ../src/model/reviewendpoint.h \
     ../src/model/reviewtools.h \
     ../src/model/mcpserver.h \

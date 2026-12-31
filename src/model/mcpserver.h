@@ -1,7 +1,6 @@
 #pragma once
 
-#include <QJsonObject>
-#include <QLocalSocket>
+#include "reviewclient.h"
 
 class McpServer final
 {
@@ -13,13 +12,9 @@ private:
     /*! Negotiates MCP, lists capabilities and validates tool requests. */
     QJsonObject dispatch(const QByteArray &line);
 
-    /*! Uses one persistent socket so approval stays with the requesting process. */
-    QJsonObject forward(const QString &name, const QJsonObject &arguments);
-
     /*! Packages safe structured data, a text fallback and optional inline image. */
     static QJsonObject content(QJsonObject data);
 
-    QLocalSocket m_socket;
-    QString m_address;
+    ReviewClient m_client;
     bool m_initialized = false;
 };

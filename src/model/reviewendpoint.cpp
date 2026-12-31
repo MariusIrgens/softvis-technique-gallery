@@ -50,7 +50,7 @@ QString ReviewEndpoint::publish(QLocalServer &server)
     if (!server.listen(path))
         return "Cannot listen for local requests. Check local socket access.";
     const auto secret = QUuid::createUuid().toString(QUuid::Id128);
-    const auto data = encode({{"address", path}, {"secret", secret}, {"version", version}});
+    const auto data = encode({{"address", path}, {"secret", secret}, {"version", version}, {"commands", true}});
     QSaveFile file(base + "/active.json");
     if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
             || file.write(data) != data.size() || !file.commit()) {

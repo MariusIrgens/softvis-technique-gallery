@@ -9,6 +9,7 @@
 #include <QFutureWatcher>
 #include <QJsonDocument>
 #include <QLocalSocket>
+#include <QPointer>
 #include <QRandomGenerator>
 #include <QUuid>
 #include <QtConcurrentRun>
@@ -17,8 +18,8 @@
     \class ReviewServer
     \brief Authorizes one client to review a paper or explore library tags.
 
-    A challenge is bound to its requesting socket. The window owns the
-    scope and can revoke it even while a worker is rendering a page.
+    Approval follows one MCP socket or a series of commands from one chat.
+    The window can revoke either while a worker is rendering a page.
 */
 
 ReviewServer::ReviewServer(const GalleryLibrary &library, std::function<QJsonObject()> selection)
@@ -79,6 +80,8 @@ void ReviewServer::stop()
     m_server.close();
     m_endpoint.withdraw();
     m_peer = nullptr;
+    m_commandClient.clear();
+    m_navigationAllowed = false;
     m_code.clear();
     m_root.clear();
     m_paperId.clear();
@@ -98,10 +101,12 @@ void ReviewServer::stop()
 
 void ReviewServer::approve()
 {
-    if (!m_peer || m_code.isEmpty() || m_challenge.remainingTime() <= 0)
+    if (m_code.isEmpty() || m_challenge.remainingTime() <= 0)
         return;
     m_challenge.stop();
     m_code.clear();
+    if (commandSession())
+        m_challenge.start(30 * 60 * 1000);
     emit changed();
 }
 
@@ -117,7 +122,25 @@ QString ReviewServer::code() const
 
 bool ReviewServer::connected() const
 {
-    return m_peer && m_code.isEmpty();
+    return (m_peer || commandSession()) && m_code.isEmpty();
+}
+
+bool ReviewServer::commandSession() const
+{
+    return !m_commandClient.isEmpty();
+}
+
+bool ReviewServer::navigationAllowed() const
+{
+    return m_navigationAllowed;
+}
+
+void ReviewServer::setNavigationAllowed(bool enabled)
+{
+    if ((!connected() && m_code.isEmpty()) || m_navigationAllowed == enabled)
+        return;
+    m_navigationAllowed = enabled;
+    emit changed();
 }
 
 void ReviewServer::acceptClients()
@@ -152,13 +175,15 @@ void ReviewServer::receive(QLocalSocket *socket)
     const auto request = QJsonDocument::fromJson(socket->readLine()).object();
     const auto name = request.value("tool").toString();
     const auto args = request.value("args").toObject();
+    const auto client = request.value("commandClient").toString();
     if (socket->bytesAvailable() || socket->bytesToWrite() || request.value("version") != ReviewEndpoint::version
+            || (request.contains("commandClient") && client.size() != 64)
             || request.value("secret") != m_endpoint.secret() || !request.value("args").isObject()
             || !ReviewTools::accepts(name, args)) {
         socket->abort();
         return;
     }
-    dispatch(socket, name, args);
+    dispatch(socket, client, name, args);
 }
 
 bool ReviewServer::current() const
@@ -169,13 +194,16 @@ bool ReviewServer::current() const
     return QFileInfo(path).canonicalFilePath() == path && PaperStore::read(path) == m_record;
 }
 
-void ReviewServer::dispatch(QLocalSocket *socket, const QString &name, const QJsonObject &args)
+void ReviewServer::dispatch(QLocalSocket *socket, const QString &client, const QString &name, const QJsonObject &args)
 {
     const bool connection = name == "gallery_status" || name == "gallery_connect";
-    if (m_peer && socket != m_peer)
+    if ((m_peer && socket != m_peer) || (commandSession() && client != m_commandClient))
         return send(socket, ReviewTools::error("busy", "Another helper owns the review. Stop sharing before switching."));
-    if (name == "gallery_connect" && !m_peer) {
-        m_peer = socket;
+    if (name == "gallery_connect" && !m_peer && !commandSession()) {
+        if (client.isEmpty())
+            m_peer = socket;
+        else
+            m_commandClient = client;
         m_code = QString::number(QRandomGenerator::system()->bounded(100000, 1000000));
         m_challenge.start(120000);
         emit changed();
@@ -183,14 +211,16 @@ void ReviewServer::dispatch(QLocalSocket *socket, const QString &name, const QJs
     if (!connected()) {
         if (!connection)
             return send(socket, ReviewTools::error("not_connected", "Call gallery_connect and wait for approval."));
-        auto response = m_peer ? ReviewTools::status("pending", "Show this code and wait for approval in the gallery.")
-                               : ReviewTools::status("ready", "Call gallery_connect to request approval.");
-        if (m_peer) {
+        auto response = m_code.isEmpty() ? ReviewTools::status("ready", "Call gallery_connect to request approval.")
+                                         : ReviewTools::status("pending", "Show this code and wait for approval in the gallery.");
+        if (!m_code.isEmpty()) {
             response.insert("code", m_code);
             response.insert("expiresInSeconds", (m_challenge.remainingTime() + 999) / 1000);
         }
         return send(socket, response);
     }
+    if (commandSession())
+        m_challenge.start();
     if (m_library.folder() != m_root) {
         stop();
         return;
@@ -201,7 +231,13 @@ void ReviewServer::dispatch(QLocalSocket *socket, const QString &name, const QJs
         QJsonObject response;
         if (connection) {
             response = ReviewTools::status("connected", "Use get_tag_overview to discover category and term IDs.");
-            response.insert("capabilities", QJsonArray{"context", "get_tag_overview", "find_techniques", "get_tag_matrix"});
+            QJsonArray capabilities{"context", "get_tag_overview", "find_techniques", "get_tag_matrix"};
+            if (navigationAllowed())
+                capabilities.append("show_in_gallery");
+            response.insert("capabilities", capabilities);
+            response.insert("navigationAllowed", navigationAllowed());
+        } else if (name == "show_in_gallery") {
+            response = showInGallery(args);
         } else if (name == "get_context") {
             response = context();
         } else {
@@ -224,19 +260,55 @@ void ReviewServer::dispatch(QLocalSocket *socket, const QString &name, const QJs
         return send(socket, ReviewTools::error("stale_record", "Refresh gallery_status or reopen the changed library."));
     if (connection) {
         auto status = ReviewTools::status("connected", "Use get_context or get_paper to begin.");
-        status.insert("capabilities", QJsonArray{"context", "paper", "technique", "evidence"});
+        QJsonArray capabilities{"context", "paper", "technique", "evidence"};
+        if (navigationAllowed())
+            capabilities.append("show_in_gallery");
+        status.insert("capabilities", capabilities);
+        status.insert("navigationAllowed", navigationAllowed());
         return send(socket, identify(status));
     }
     if (name == "get_context")
         return send(socket, identify(context()));
+    if (name == "show_in_gallery")
+        return send(socket, identify(showInGallery(args)));
     const PaperReview review(m_root, m_record);
     if (name == "get_paper")
         return send(socket, identify(review.summary(m_revision)));
     if (name == "get_technique")
         return send(socket, identify(review.technique(args.value("techniqueId").toString(), m_library.vocabulary())));
     if (name == "get_evidence")
-        return render(args);
+        return render(socket, args);
     send(socket, ReviewTools::error("outside_scope", "Only paper review is approved."));
+}
+
+QJsonObject ReviewServer::showInGallery(const QJsonObject &args)
+{
+    if (!navigationAllowed())
+        return ReviewTools::error("navigation_disabled", "Enable Allow navigation in the sharing bar to preview a technique.");
+    if (libraryTags() && (args.contains("figureId") || args.contains("recordRevision")))
+        return ReviewTools::error("outside_scope", "Specific figures require one-paper sharing.");
+    const auto paper = args.value("paperId").toString();
+    const auto technique = args.value("techniqueId").toString();
+    for (int row = 0; row < m_library.count(); ++row) {
+        if (m_library.paperId(row) != paper || m_library.technique(row).value("id") != technique)
+            continue;
+        int index = m_library.coverIndex(row);
+        if (args.contains("figureId")) {
+            const auto ids = m_library.technique(row).value("figureIds").toArray();
+            index = ids.toVariantList().indexOf(args.value("figureId").toString());
+            if (index < 0)
+                return ReviewTools::error("unknown_figure", "Choose a figure on this technique.");
+        }
+        bool displayed = false;
+        emit previewRequested(row, index, args.value("reason").toString().simplified(), displayed);
+        if (!displayed)
+            return ReviewTools::error("busy", "Finish the open dialog before showing a recommendation.");
+        QJsonObject result{{"displayed", true}, {"paperId", paper}, {"techniqueId", technique}};
+        if (!libraryTags())
+            result.insert("figureId", m_library.figures(row).at(index).value("id"));
+        return result;
+    }
+    return ReviewTools::error("unknown_technique", "Choose a published technique from this paper.");
 }
 
 QJsonObject ReviewServer::context()
@@ -269,22 +341,23 @@ QJsonObject ReviewServer::explore(const QString &name, const QJsonObject &args) 
     return explorer.find(args.value("offset").toInt(), args.value("limit").toInt(20));
 }
 
-void ReviewServer::render(const QJsonObject &args)
+void ReviewServer::render(QLocalSocket *socket, const QJsonObject &args)
 {
     if (m_rendering)
-        return send(m_peer, ReviewTools::error("busy", "Wait for the current evidence request to finish."));
+        return send(socket, ReviewTools::error("busy", "Wait for the current evidence request to finish."));
     m_rendering = true;
     auto *watcher = new QFutureWatcher<QJsonObject>(this);
     const auto scope = m_scope;
     const auto revision = m_revision;
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, scope, revision] {
+    const QPointer<QLocalSocket> requester(socket);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, scope, revision, requester] {
         m_rendering = false;
         watcher->deleteLater();
-        if (!connected() || m_scope != scope)
+        if (!connected() || m_scope != scope || !requester || !m_clients.contains(requester))
             return;
         if (m_revision != revision || !current())
-            return send(m_peer, ReviewTools::error("stale_record", "The paper changed. Refresh gallery_status."));
-        send(m_peer, identify(watcher->result()));
+            return send(requester, ReviewTools::error("stale_record", "The paper changed. Refresh gallery_status."));
+        send(requester, identify(watcher->result()));
     });
     QTimer::singleShot(ReviewEndpoint::timeoutMs - 1000, watcher, [this, scope] {
         if (scope == m_scope && m_rendering)

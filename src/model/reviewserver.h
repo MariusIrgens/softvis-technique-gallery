@@ -45,9 +45,21 @@ public:
     /*! Reports whether a helper has been approved. */
     bool connected() const;
 
+    /*! Distinguishes short-lived gallery commands from a persistent MCP connection. */
+    bool commandSession() const;
+
+    /*! Reports the separate navigation permission for the current offer. */
+    bool navigationAllowed() const;
+
+    /*! Allows the user to grant or revoke previews for this session only. */
+    void setNavigationAllowed(bool enabled);
+
 signals:
     /*! Refreshes sharing controls following an authorization change. */
     void changed();
+
+    /*! Asks the owning window to show an approved target and confirm display synchronously. */
+    void previewRequested(int row, int figure, const QString &reason, bool &displayed);
 
 private:
     /*! Opens a fresh, exclusive local scope after validating the user's choice. */
@@ -59,6 +71,9 @@ private:
     /*! Assigns a revision when the visible, authorized context changes. */
     QJsonObject context();
 
+    /*! Resolves an eligible card and optional figure without granting additional reads. */
+    QJsonObject showInGallery(const QJsonObject &args);
+
     /*! Tracks a bounded number of local helper connections. */
     void acceptClients();
 
@@ -66,13 +81,13 @@ private:
     void receive(QLocalSocket *socket);
 
     /*! Handles status, challenge creation and authorized reads. */
-    void dispatch(QLocalSocket *socket, const QString &name, const QJsonObject &args);
+    void dispatch(QLocalSocket *socket, const QString &client, const QString &name, const QJsonObject &args);
 
     /*! Checks the active folder and committed revision against the indexed copy. */
     bool current() const;
 
     /*! Dispatches one worker with only the approved immutable snapshot. */
-    void render(const QJsonObject &args);
+    void render(QLocalSocket *socket, const QJsonObject &args);
 
     /*! Adds the identifiers required to guard a subsequent read. */
     QJsonObject identify(QJsonObject result) const;
@@ -82,10 +97,12 @@ private:
 
     const GalleryLibrary &m_library;
     std::function<QJsonObject()> m_selection;
+    bool m_navigationAllowed = false;
     ReviewEndpoint m_endpoint;
     QLocalServer m_server;
     QSet<QLocalSocket *> m_clients;
     QLocalSocket *m_peer = nullptr;
+    QString m_commandClient;
     QTimer m_challenge;
     QString m_code;
     QString m_root;

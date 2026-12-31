@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "model/gallerycommand.h"
 #include "model/mcpserver.h"
 
 #include <QApplication>
@@ -6,7 +7,13 @@
 /*! Opens Technique Gallery and starts the Qt event loop. */
 int main(int argc, char *argv[])
 {
-    if (argc == 2 && QByteArray(argv[1]) == "--mcp") {
+    const QByteArray mode = argc > 1 ? QByteArray(argv[1]) : QByteArray();
+    if (mode == "gallery" || mode == "--help" || mode == "-h") {
+        QCoreApplication app(argc, argv);
+        GalleryCommand command;
+        return command.run(app.arguments());
+    }
+    if (argc == 2 && mode == "--mcp") {
         QCoreApplication app(argc, argv);
         McpServer server;
         return server.run();

@@ -19,8 +19,8 @@
     Changes to the cover and saved edits target the same underlying technique.
 */
 
-TechniqueDetail::TechniqueDetail(GalleryLibrary &library, QWidget *parent)
-    : QWidget(parent), m_library(library)
+TechniqueDetail::TechniqueDetail(GalleryLibrary &library, Mode mode, QWidget *parent)
+    : QWidget(parent), m_library(library), m_mode(mode)
 {
     auto *column = new QVBoxLayout(this);
     column->setContentsMargins(0, 0, 0, 0);
@@ -30,9 +30,12 @@ TechniqueDetail::TechniqueDetail(GalleryLibrary &library, QWidget *parent)
     auto *tools = new QHBoxLayout(bar);
     tools->setContentsMargins(24, 16, 28, 16);
     tools->setSpacing(14);
-    auto *gallery = GalleryStyle::button(tr("←  Gallery"), "quiet");
-    gallery->setToolTip(tr("Back to gallery (Esc)"));
+    const bool suggestion = mode == Mode::Suggestion;
+    auto *gallery = GalleryStyle::button(suggestion ? tr("←  Back") : tr("←  Gallery"), "quiet");
+    gallery->setToolTip(suggestion ? tr("Return to the previous view (Esc)") : tr("Back to gallery (Esc)"));
     tools->addWidget(gallery);
+    if (suggestion)
+        tools->addWidget(GalleryStyle::label(tr("CODEX SUGGESTION"), "section"));
     m_title = GalleryStyle::label({}, "title");
     tools->addWidget(m_title, 1);
     m_earlier = GalleryStyle::button("↑", "small");
@@ -42,6 +45,7 @@ TechniqueDetail::TechniqueDetail(GalleryLibrary &library, QWidget *parent)
     tools->addWidget(m_earlier);
     tools->addWidget(m_later);
     auto *editButton = GalleryStyle::button(tr("Edit technique"), "primary");
+    editButton->setVisible(!suggestion);
     tools->addWidget(editButton);
     column->addWidget(bar);
 
@@ -65,6 +69,7 @@ TechniqueDetail::TechniqueDetail(GalleryLibrary &library, QWidget *parent)
         PdfViewer::showPage(this, m_library.sourcePdf(m_row), page);
     });
     m_cover = GalleryStyle::button({}, "cover");
+    m_cover->setVisible(!suggestion);
     controls->addWidget(m_cover);
     viewer->addLayout(controls);
     m_canvas = new CanvasView;
@@ -133,9 +138,10 @@ TechniqueDetail::TechniqueDetail(GalleryLibrary &library, QWidget *parent)
     editButton->setShortcut(QKeySequence("Ctrl+E"));
 }
 
-void TechniqueDetail::open(int row, const QList<int> &results)
+void TechniqueDetail::open(int row, const QList<int> &results, int figure, const QString &reason)
 {
     m_row = row;
+    m_reason = reason;
     m_source->setVisible(!m_library.sourcePdf(row).isEmpty());
     m_results = results;
     m_earlier->setVisible(results.size() > 1);
@@ -159,7 +165,7 @@ void TechniqueDetail::open(int row, const QList<int> &results)
         m_thumbnails << button;
         connect(button, &QPushButton::clicked, this, [this, i] { showFigure(i); });
     }
-    showFigure(m_library.coverIndex(row));
+    showFigure(figure < 0 ? m_library.coverIndex(row) : figure);
 }
 
 int TechniqueDetail::currentRow() const
@@ -221,6 +227,11 @@ void TechniqueDetail::showExplanation()
     auto *text = new QVBoxLayout(body);
     text->setContentsMargins(16, 13, 16, 14);
     text->setSpacing(7);
+    if (m_mode == Mode::Suggestion && !m_reason.isEmpty()) {
+        text->addWidget(GalleryStyle::label(tr("WHY THIS MIGHT FIT"), "section"));
+        text->addWidget(GalleryStyle::label(m_reason, "summary"));
+        text->addSpacing(10);
+    }
     for (const QString &key : {QString("what"), QString("why"), QString("how")}) {
         text->addWidget(GalleryStyle::label(key.toUpper(), "section"));
         text->addWidget(GalleryStyle::label(record.value(key).toString(), "summary"));
@@ -237,9 +248,11 @@ void TechniqueDetail::showExplanation()
     text->addSpacing(8);
     auto *heading = new QHBoxLayout;
     heading->addWidget(GalleryStyle::label(tr("TAGS"), "section"), 1);
-    auto *change = GalleryStyle::button(tr("Edit tags"), "quiet");
-    connect(change, &QPushButton::clicked, this, [this] { edit(true); });
-    heading->addWidget(change);
+    if (m_mode == Mode::Browse) {
+        auto *change = GalleryStyle::button(tr("Edit tags"), "quiet");
+        connect(change, &QPushButton::clicked, this, [this] { edit(true); });
+        heading->addWidget(change);
+    }
     text->addLayout(heading);
     const auto &vocabulary = m_library.vocabulary();
     const auto tags = record.value("tags").toObject();
@@ -249,8 +262,9 @@ void TechniqueDetail::showExplanation()
         QStringList links;
         for (const auto &id : tags.value(key).toArray()) {
             const auto term = vocabulary.terms(key).value(id.toString()).toString();
-            links << QStringLiteral("<a style='color:#086f69;' href='%1'>%2</a>")
-                             .arg(terms.size()).arg(term.toHtmlEscaped());
+            links << (m_mode == Mode::Suggestion ? term.toHtmlEscaped()
+                      : QStringLiteral("<a style='color:#086f69;' href='%1'>%2</a>")
+                            .arg(terms.size()).arg(term.toHtmlEscaped()));
             terms.append({key, id.toString()});
         }
         lines << QStringLiteral("<b>%1</b> &nbsp;%2").arg(vocabulary.label(key).toHtmlEscaped(),
@@ -265,7 +279,7 @@ void TechniqueDetail::showExplanation()
         emit tagRequested(term.first, term.second);
     });
     text->addWidget(values);
-    if (!record.value("notes").toString().isEmpty()) {
+    if (m_mode == Mode::Browse && !record.value("notes").toString().isEmpty()) {
         text->addSpacing(12);
         text->addWidget(GalleryStyle::label(tr("PERSONAL NOTES"), "section"));
         text->addWidget(GalleryStyle::label(record.value("notes").toString(), "summary"));

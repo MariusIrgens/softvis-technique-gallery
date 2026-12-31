@@ -84,8 +84,12 @@ Linux application executable for `GALLERY_TEST_HELPER`.
 
 ```sh
 GALLERY_TEST_HELPER="$PWD/build/app/Technique Gallery.app/Contents/MacOS/technique-gallery" \
-    ./build/checks/app/starter-checks reviewPaper reviewConnection reviewRevocation
+    ./build/checks/app/starter-checks galleryCommands reviewPaper reviewConnection reviewRevocation
 ```
+
+`galleryCommands` launches the executable separately for each command.
+It checks chat isolation, pairing, a terminal session, tag counts and filters,
+one-paper evidence, navigation and revocation without registering an MCP server.
 
 `reviewConnection` needs permission to use local sockets. It skips when
 the helper is unspecified or an existing review is advertised. It launches
@@ -95,7 +99,8 @@ denial, matching codes, competing helpers, stale revisions, selection,
 PNG results, PDF text, cropping, stop, a new scope and disconnect. It
 also exercises all three tag tools, verifies that one-paper approval
 cannot query the library, and checks that tag approval cannot fetch a
-paper or evidence. Search text and personal notes remain local.
+paper or evidence. It checks opt-in navigation, blocked dialogs, temporary
+recommendations and Back. Search text and personal notes remain local.
 `reviewRevocation` checks a second window and an out-of-scope selection.
 It delays a PDF render until after stopping and pairing again, then
 verifies that neither connection receives the old page.

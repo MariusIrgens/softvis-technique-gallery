@@ -14,11 +14,13 @@ class TechniqueDetail final : public QWidget
     Q_OBJECT
 
 public:
-    /*! Creates a figure viewer and an independently scrollable explanation. */
-    explicit TechniqueDetail(GalleryLibrary &library, QWidget *parent = nullptr);
+    enum class Mode { Browse, Suggestion };
 
-    /*! Opens a technique at its cover in the gallery's current result set. */
-    void open(int row, const QList<int> &results);
+    /*! Creates a figure viewer and an independently scrollable explanation. */
+    explicit TechniqueDetail(GalleryLibrary &library, Mode mode = Mode::Browse, QWidget *parent = nullptr);
+
+    /*! Opens a technique at its cover or the requested figure with an optional temporary explanation. */
+    void open(int row, const QList<int> &results, int figure = -1, const QString &reason = {});
 
     /*! Returns the library row of the open card. */
     int currentRow() const;
@@ -50,6 +52,8 @@ private:
     void moveTechnique(int offset);
 
     GalleryLibrary &m_library;
+    Mode m_mode;
+    QString m_reason;
     QList<int> m_results;
     int m_row = -1;
     int m_index = -1;
