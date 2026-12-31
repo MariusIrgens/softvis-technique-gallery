@@ -29,6 +29,12 @@ QString GalleryStyle::sheet()
     QFrame#tagSidebar QProgressBar { border: 0; border-radius: 1px; background: #e9eff3; }
     QFrame#tagSidebar QProgressBar::chunk { background: #32998d; border-radius: 1px; }
     QTableWidget#tagMatrix { background: white; gridline-color: #e1ebef; selection-background-color: #086e68; }
+    QTableWidget#authors { background: white; border: 1px solid #d3dfe6; border-radius: 7px; }
+    QTableWidget#authors::item { padding: 0 6px; }
+    QTableWidget#authors::item:selected, QListWidget#authorPapers::item:selected {
+        background: #def2ef; color: #055e59; }
+    QListWidget#authorPapers::item { padding: 10px 6px; border-bottom: 1px solid #e2eaf0; }
+    QTableWidget#authors QHeaderView::section,
     QTableWidget#tagMatrix QHeaderView::section { background: #edf3f6; font-weight: 550; padding: 9px;
                                                border: 1px solid white; font-size: 13px; }
     QComboBox { combobox-popup: 0; background-color: white; color: #172c40; }

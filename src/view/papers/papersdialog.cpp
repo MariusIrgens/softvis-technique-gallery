@@ -161,7 +161,7 @@ void PapersDialog::refresh()
         if (record.value("paperId").toString() == selected)
             row = m_list->count();
         const auto title = record.value("paper").toObject().value("title").toString(record.value("name").toString());
-        auto status = record.value("status").toString(tr("Sample"));
+        auto status = record.value("status").toString(tr("Complete"));
         if (showingRemoved) {
             status = tr("Removed from queue");
         } else if (record.value("pending").toBool()) {

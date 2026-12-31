@@ -1,5 +1,6 @@
 #include "techniquedetail.h"
 #include "canvasview.h"
+#include "model/library/authorindex.h"
 #include "model/library/gallerylibrary.h"
 #include "techniqueeditor.h"
 #include "view/gallerystyle.h"
@@ -239,12 +240,25 @@ void TechniqueDetail::showExplanation()
     }
     text->addWidget(GalleryStyle::label(tr("SOURCE PAPER"), "section"));
     text->addWidget(GalleryStyle::label(source.value("title").toString(), "summary"));
-    QStringList credits = source.value("authors").toVariant().toStringList();
+    const auto authors = AuthorIndex::names(source);
+    QStringList credits;
+    for (const auto &name : authors) {
+        credits << (m_mode == Mode::Suggestion ? name.toHtmlEscaped()
+                    : QStringLiteral("<a style='color:#086f69;' href='%1'>%2</a>")
+                          .arg(credits.size()).arg(name.toHtmlEscaped()));
+    }
     if (!source.value("venue").toString().isEmpty())
-        credits << source.value("venue").toString();
+        credits << source.value("venue").toString().toHtmlEscaped();
     if (source.value("year").isDouble())
         credits << QString::number(source.value("year").toInt());
-    text->addWidget(GalleryStyle::label(credits.join("   ·   "), "muted"));
+    auto *byline = GalleryStyle::label({}, "muted");
+    byline->setTextFormat(Qt::RichText);
+    byline->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    byline->setText(credits.join(" &nbsp;·&nbsp; "));
+    connect(byline, &QLabel::linkActivated, this, [this, authors](const QString &index) {
+        emit authorRequested(AuthorIndex::id(authors.value(index.toInt())));
+    });
+    text->addWidget(byline);
     text->addSpacing(8);
     auto *heading = new QHBoxLayout;
     heading->addWidget(GalleryStyle::label(tr("TAGS"), "section"), 1);

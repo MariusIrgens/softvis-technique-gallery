@@ -5,20 +5,19 @@
 #include <QLockFile>
 #include <memory>
 
+class AuthorIndex;
+
 class GalleryLibrary final
 {
 public:
     /*! Uses local preferences independent of the app name and installation path. */
     explicit GalleryLibrary(const QString &settingsFolder = {});
 
-    /*! Opens the last chosen library or initializes an isolated sample on first use. */
+    /*! Opens the last chosen library or creates an empty local library on first use. */
     bool restore();
 
     /*! Opens a library or creates one in an empty directory when requested. */
     bool open(const QString &folder, bool create = false);
-
-    /*! Installs the bundled sample in an empty library on request. */
-    bool addSample();
 
     /*! Indexes an atomically published paper without changing existing row numbers. */
     bool appendPublished(const QString &id);
@@ -28,9 +27,6 @@ public:
 
     /*! Returns the local preference directory shared by installed and development builds. */
     QString settingsFolder() const;
-
-    /*! Returns the directory where the demonstration library belongs. */
-    QString sampleFolder() const;
 
     /*! Returns the active folder or an empty string if opening failed. */
     QString folder() const;
@@ -53,8 +49,11 @@ public:
     /*! Resolves a selected gallery row to its paper, or empty for no selection. */
     QString paperId(int row) const;
 
-    /*! Identifies bundled example records so research counts can omit them. */
-    bool isSample(int row) const;
+    /*! Builds a byline index including publications that have no visible cards. */
+    AuthorIndex authorIndex() const;
+
+    /*! Resolves the PDF for a published paper, including those without cards. */
+    QString sourcePdf(const QString &paperId) const;
 
     /*! Returns the indexed publication snapshot for one exact paper identifier. */
     QJsonObject publishedPaper(const QString &id) const;

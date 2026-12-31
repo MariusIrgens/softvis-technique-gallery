@@ -6,7 +6,7 @@ below. [Project Architecture](architecture.md)
 ```text
 <project>/
 ├── AGENTS.md             Project instructions for coding agents
-├── assets/               Qt resources, vocabulary and sample figures
+├── assets/               Qt resources, vocabulary and extraction schemas
 ├── doc/                  Markdown guides for developers and coding agents
 ├── lib/                  qmake helpers for app names and icons
 ├── secrets/              Local credentials and runtime configuration, ignored by Git
@@ -18,7 +18,7 @@ below. [Project Architecture](architecture.md)
 │   │   ├── imports/      PDF jobs, reviewers and Codex requests
 │   │   └── sharing/      Research chat, gallery commands and MCP
 │   └── view/             Entry point, window, sharing bar and shared styling
-│       ├── gallery/      Card grid, tag sidebar and matrix
+│       ├── gallery/      Card grid, author browser, tag sidebar and matrix
 │       ├── papers/       Import settings, processing and PDF viewer
 │       └── technique/    Technique detail, figure canvas and editing
 ├── tests/                Qt Test sources and a dedicated qmake project
@@ -49,7 +49,7 @@ The template creates an empty `secrets/` directory and adds `/secrets/` to
 | Folder | Classes and responsibilities |
 | --- | --- |
 | [schema](../src/model/schema/) | `Vocabulary` interprets categories. `VocabularyGrowth` resolves proposed terms and checks revisions. `ExtractionContract` builds prompts and validates responses and figure regions. |
-| [library](../src/model/library/) | `GalleryLibrary` owns the open library, records and edits. `PaperStore` manages durable jobs and publishes papers. `TagExplorer` indexes saved cards for the gallery and research chats. |
+| [library](../src/model/library/) | `GalleryLibrary` owns the open library, records and edits. `PaperStore` manages durable jobs and publishes papers. `AuthorIndex` groups papers by byline. `TagExplorer` indexes saved cards for the gallery and research chats. |
 | [imports](../src/model/imports/) | `ImportQueue` coordinates `PaperReviewer` threads. Each reviewer prepares one PDF and runs its own `CodexRequest`. `CodexSettings` and `CodexCatalog` manage local preferences and model discovery. |
 | [sharing](../src/model/sharing/) | `GalleryCommand` and `McpServer` use `ReviewClient` to query the window. `ReviewEndpoint` handles discovery, `ReviewTools` defines the operations, `ReviewServer` manages access and `PaperReview` prepares results. |
 
@@ -60,13 +60,13 @@ in `TagExplorer`, while a new transport option belongs in sharing.
 
 ## Gallery window
 
-`src/view/mainwindow.cpp` opens the remembered library or the first-run
-sample through `src/model/library/gallerylibrary.cpp`. The window connects
+`src/view/mainwindow.cpp` opens the remembered library or creates an empty
+local library through `src/model/library/gallerylibrary.cpp`. The window connects
 the views and hosts `ReviewBar`. `GalleryStyle` supplies shared controls
 and colors.
 
 - [gallery](../src/view/gallery/) contains `GalleryView` and `CardDelegate`.
-  The view owns the active filters. `TagSidebar` and `TagMatrix` display
+  `AuthorDialog` lists each author’s publications. `GalleryView` owns the active filters. `TagSidebar` and `TagMatrix` display
   the counts from the same `TagExplorer` and report the user's choices.
 - [technique](../src/view/technique/) contains `TechniqueDetail`, which
   uses `CanvasView` to show a figure and `TechniqueEditor` for edits.
@@ -74,9 +74,9 @@ and colors.
   settings, `PapersDialog` for processing and recovery, and `PdfViewer`
   for source navigation from either a paper or a technique.
 
-`assets/gallery.qrc` bundles the seed vocabulary, two sample figures,
-the offline response in `tests/fixtures/`, extraction instructions and
-the extraction and connection test schemas. Editable records live in the
+`assets/gallery.qrc` bundles the seed vocabulary, extraction instructions
+and the extraction and connection test schemas. Only `tests/fixtures.qrc`
+bundles the fictional response and its figures. Editable records live in the
 [selected library](technique-gallery.md#one-library-for-development-and-packaged-builds).
 
 For [research chats](codex-review.md), `src/view/main.cpp` selects the

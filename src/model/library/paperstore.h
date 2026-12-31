@@ -8,6 +8,9 @@ class QPdfDocument;
 class PaperStore final
 {
 public:
+    // Older builds reserved this directory for the bundled example. Imported IDs are PDF digests.
+    static constexpr auto legacySampleId = "sample-matrix";
+
     /*! Resolves job and publication directories inside the locked library. */
     explicit PaperStore(const QString &root);
 

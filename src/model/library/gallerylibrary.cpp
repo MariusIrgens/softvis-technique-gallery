@@ -1,4 +1,5 @@
 #include "gallerylibrary.h"
+#include "authorindex.h"
 #include "model/schema/vocabularygrowth.h"
 #include "paperstore.h"
 
@@ -11,7 +12,6 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
-#include <QTemporaryDir>
 
 /*!
     \class GalleryLibrary
@@ -56,11 +56,6 @@ bool GalleryLibrary::write(const QString &path, const QJsonObject &document)
     return true;
 }
 
-QString GalleryLibrary::sampleFolder() const
-{
-    return m_settings + "/Sample Library";
-}
-
 bool GalleryLibrary::restore()
 {
     const auto path = m_settings + "/library-location.json";
@@ -70,12 +65,14 @@ bool GalleryLibrary::restore()
             return fail(QStringLiteral("Choose a library to repair the saved folder location."));
         return open(saved);
     }
-    const auto sample = sampleFolder();
-    if (QFileInfo::exists(sample + "/library.json"))
-        return open(sample);
-    if (!QDir().mkpath(sample))
-        return fail(QStringLiteral("Could not create %1").arg(sample));
-    return open(sample, true) && addSample();
+    // Earlier versions allowed importing real papers into the first-run example library.
+    const auto legacy = m_settings + "/Sample Library";
+    if (QFileInfo::exists(legacy + "/library.json"))
+        return open(legacy);
+    const auto folder = m_settings + "/Library";
+    if (!QDir().mkpath(folder))
+        return fail(QStringLiteral("Could not create %1").arg(folder));
+    return open(folder, !QFileInfo::exists(folder + "/library.json"));
 }
 
 bool GalleryLibrary::open(const QString &folder, bool create)
@@ -131,7 +128,8 @@ bool GalleryLibrary::open(const QString &folder, bool create)
 
     QList<QJsonObject> documents;
     QList<QPair<int, int>> rows;
-    const auto ids = papers.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    auto ids = papers.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    ids.removeAll(PaperStore::legacySampleId);
     for (const auto &id : ids) {
         if (QFileInfo(papers.filePath(id)).isSymLink())
             return fail(QStringLiteral("Paper folders must be inside the library."));
@@ -217,46 +215,9 @@ bool GalleryLibrary::validatePaper(const QString &root, const QString &id, const
     return true;
 }
 
-bool GalleryLibrary::addSample()
-{
-    if (!m_lock || count() || QFileInfo::exists(m_root + "/papers/sample-matrix"))
-        return fail(QStringLiteral("The sample is available for an empty gallery only."));
-    auto document = read(":/gallery/sample.json");
-    if (document.isEmpty())
-        return false;
-    const QString id = "sample-matrix";
-    document.insert("paperId", id);
-    document.insert("sample", true);
-    const QString target = m_root + "/papers/" + id;
-    QTemporaryDir staging(m_root + "/papers/.sample-XXXXXX");
-    if (!staging.isValid() || !QDir(staging.path()).mkdir("images"))
-        return fail(QStringLiteral("Could not create the sample image folder."));
-    auto images = document.value("figures").toArray();
-    for (int i = 0; i < images.size(); ++i) {
-        auto image = images.at(i).toObject();
-        const auto file = image.value("id").toString() + ".png";
-        if (!QFile::copy(":/gallery/sample/" + file, staging.filePath("images/" + file)))
-            return fail(QStringLiteral("Could not copy the sample figures."));
-        image.insert("imagePath", "papers/" + id + "/images/" + file);
-        images.replace(i, image);
-    }
-    document.insert("figures", images);
-    const auto tags = document.value("techniques").toArray().first().toObject().value("tags").toObject();
-    if (!m_vocabulary.accepts(tags, {}))
-        return fail(QStringLiteral("The sample requires the original vocabulary terms."));
-    if (!write(staging.filePath("paper.json"), document))
-        return false;
-    if (!QDir().rename(staging.path(), target))
-        return fail(QStringLiteral("Cannot add the sample to %1").arg(m_root));
-    staging.setAutoRemove(false);
-    m_rows.append({int(m_documents.size()), 0});
-    m_documents.append(document);
-    return true;
-}
-
 bool GalleryLibrary::appendPublished(const QString &id)
 {
-    if (!m_lock || id.isEmpty() || id.contains('/') || id == "." || id == "..")
+    if (!m_lock || id.isEmpty() || id.contains('/') || id == "." || id == ".." || id == PaperStore::legacySampleId)
         return fail(QStringLiteral("Invalid paper location."));
     for (const auto &existing : std::as_const(m_documents)) {
         if (existing.value("paperId") == id)
@@ -287,9 +248,9 @@ QString GalleryLibrary::paperId(int row) const
     return m_documents.at(m_rows.at(row).first).value("paperId").toString();
 }
 
-bool GalleryLibrary::isSample(int row) const
+AuthorIndex GalleryLibrary::authorIndex() const
 {
-    return m_documents.at(m_rows.at(row).first).value("sample").toBool();
+    return AuthorIndex(m_documents);
 }
 
 QJsonObject GalleryLibrary::publishedPaper(const QString &id) const
@@ -303,11 +264,15 @@ QJsonObject GalleryLibrary::publishedPaper(const QString &id) const
 
 QString GalleryLibrary::sourcePdf(int row) const
 {
-    const auto doc = m_documents.at(m_rows.at(row).first);
-    if (doc.value("sample").toBool())
+    return sourcePdf(paperId(row));
+}
+
+QString GalleryLibrary::sourcePdf(const QString &id) const
+{
+    if (id.isEmpty() || publishedPaper(id).isEmpty())
         return {};
-    const auto path = m_root + "/papers/" + doc.value("paperId").toString() + "/paper.pdf";
-    return QFileInfo(path).isSymLink() ? QString{} : path;
+    const QFileInfo file(m_root + "/papers/" + id + "/paper.pdf");
+    return file.isFile() && !file.isSymLink() ? file.filePath() : QString{};
 }
 
 QString GalleryLibrary::settingsFolder() const

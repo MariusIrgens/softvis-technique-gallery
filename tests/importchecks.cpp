@@ -1,4 +1,5 @@
 #include "importchecks.h"
+#include "libraryfixture.h"
 #include "model/imports/codexrequest.h"
 #include "model/imports/codexsettings.h"
 #include "model/imports/importqueue.h"
@@ -54,7 +55,7 @@ void ImportChecks::checkContract()
     const auto definitions = PaperStore::read(":/gallery/vocabulary.json");
     Vocabulary terms;
     QVERIFY(terms.load(definitions));
-    auto example = PaperStore::read(":/gallery/sample.json");
+    auto example = PaperStore::read(":/fixtures/extraction.json");
     example.insert("pagesExamined", QJsonArray{1, 2, 3, 4});
     const auto valid = [&terms](const QJsonObject &reply) {
         return ExtractionContract::validate(reply, 4, 1, terms).isEmpty();
@@ -116,7 +117,7 @@ void ImportChecks::extractPaper()
         }
     }
     QVERIFY(QFile::copy(source, input + "/duplicate.PDF"));
-    auto example = PaperStore::read(":/gallery/sample.json");
+    auto example = PaperStore::read(":/fixtures/extraction.json");
     example.insert("pagesExamined", QJsonArray{1, 2, 3, 4});
     auto figures = example.value("figures").toArray();
     for (int i = 0; i < 2; ++i) {
@@ -151,7 +152,7 @@ void ImportChecks::extractPaper()
     {
         GalleryLibrary gallery(settings);
         QVERIFY(gallery.open(library, true));
-        QVERIFY(gallery.addSample());
+        QVERIFY(LibraryFixture::addPaper(gallery));
         QVERIFY(gallery.update(0, {{"notes", "NEVER-SEND-THIS"}}));
         PaperStore store(library);
         QVERIFY(simulate(""));
@@ -501,7 +502,7 @@ void ImportChecks::removeFromQueue()
         QVERIFY(QFileInfo::exists(root + "/papers/" + ids.at(i) + "/paper.json"));
         QVERIFY(!queue.setSkipped(root, ids.at(i), true));
     }
-    QCOMPARE(store.records().size(), 3); // Two publications plus the sample.
+    QCOMPARE(store.records().size(), 2);
     QVERIFY(PaperStore::pendingIds(store.records(true), {"Queued", "Running", "Paused", "Failed"}).isEmpty());
     QVERIFY(queue.requestsForRetry(root, ids).isEmpty());
     QTRY_VERIFY(remove->isEnabled());
@@ -534,7 +535,7 @@ void ImportChecks::restoreRemovedPaper()
     job.insert("status", "Failed");
     job.insert("message", "Check the figures.");
     QVERIFY(PaperStore::write(dir + "/job.json", job));
-    auto reply = PaperStore::read(":/gallery/sample.json");
+    auto reply = PaperStore::read(":/fixtures/extraction.json");
     reply.insert("pagesExamined", QJsonArray{1});
     reply.insert("figures", QJsonArray{});
     reply.insert("techniques", QJsonArray{});
@@ -545,7 +546,7 @@ void ImportChecks::restoreRemovedPaper()
         QVERIFY(queue.setSkipped(root, id, true));
         QVERIFY(queue.setSkipped(root, ids.last(), true));
         QVERIFY(!queue.setSkipped(root, "../papers", true));
-        QVERIFY(!queue.setSkipped(root, "sample-matrix", true));
+        QVERIFY(!queue.setSkipped(root, "fixture-matrix", true));
     }
     ImportQueue reopened;
     const QStringList skipped{id, ids.last()};
@@ -598,10 +599,11 @@ void ImportChecks::retryFailedImports()
     {
         GalleryLibrary library(temp.path());
         QVERIFY(library.restore());
+        QVERIFY(LibraryFixture::addPaper(library));
         root = library.folder();
     }
     const PaperStore store(root);
-    auto reply = PaperStore::read(":/gallery/sample.json");
+    auto reply = PaperStore::read(":/fixtures/extraction.json");
     reply.insert("pagesExamined", QJsonArray{1});
     reply.insert("figures", QJsonArray{});
     reply.insert("techniques", QJsonArray{});
@@ -659,7 +661,7 @@ void ImportChecks::retryFailedImports()
             QTimer::singleShot(2000, dialog, &QDialog::reject);
             auto *list = dialog->findChild<QListWidget *>();
             list->setCurrentRow(list->count() - 1);
-            QCOMPARE(dialog->selectedPaperId(), "sample-matrix");
+            QCOMPARE(dialog->selectedPaperId(), "fixture-matrix");
             auto *retry = dialog->findChild<QPushButton *>("retryAllFailed");
             QVERIFY(retry && retry->isVisible());
             QCOMPARE(retry->text(), "Retry all failed (3)");
@@ -769,7 +771,7 @@ exit 1
 
 bool ImportChecks::releaseReviewer(const QString &program, int index, int revision, const QString &label)
 {
-    auto reply = PaperStore::read(":/gallery/sample.json");
+    auto reply = PaperStore::read(":/fixtures/extraction.json");
     reply.insert("vocabularyRevision", revision);
     reply.insert("pagesExamined", QJsonArray{1});
     auto figure = reply.value("figures").toArray().first().toObject();

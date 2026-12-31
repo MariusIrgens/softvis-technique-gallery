@@ -1,10 +1,12 @@
 #include "sharingchecks.h"
+#include "libraryfixture.h"
 #include "model/library/gallerylibrary.h"
 #include "model/library/paperstore.h"
 #include "model/sharing/paperreview.h"
 #include "model/sharing/reviewendpoint.h"
 #include "model/sharing/reviewserver.h"
 #include "model/sharing/reviewtools.h"
+#include "view/gallery/galleryview.h"
 #include "view/mainwindow.h"
 #include "view/technique/techniquedetail.h"
 
@@ -46,6 +48,7 @@ void SharingChecks::reviewPaper()
     QTemporaryDir temp;
     GalleryLibrary library(temp.path());
     QVERIFY(library.restore());
+    QVERIFY(LibraryFixture::addPaper(library));
     QVERIFY(library.update(0, {{"notes", "PRIVATE-NOTE"}}));
     const auto id = library.paperId(0);
     auto doc = library.publishedPaper(id);
@@ -100,10 +103,11 @@ void SharingChecks::reviewConnection()
     {
         GalleryLibrary library(prefs);
         QVERIFY(library.restore());
+        QVERIFY(LibraryFixture::addPaper(library));
         QVERIFY(library.update(0, {{"notes", "PRIVATE-NOTE"}}));
         root = library.folder();
     }
-    const auto dir = root + "/papers/sample-matrix";
+    const auto dir = root + "/papers/fixture-matrix";
     const auto before = PaperStore::read(dir + "/paper.json");
     {
         QPdfWriter pdf(dir + "/paper.pdf");
@@ -196,7 +200,9 @@ void SharingChecks::reviewConnection()
     QCOMPARE(summary.value("techniques").toArray().size(), 1);
     auto *cards = window.findChild<QListWidget *>("cards");
     QTest::mouseClick(cards->viewport(), Qt::LeftButton, {}, cards->visualItemRect(cards->item(0)).center());
+    window.findChild<GalleryView *>()->showAuthor("example author");
     const auto current = call("get_context");
+    QVERIFY(!current.value("filter").toObject().value("include").toObject().contains("author"));
     QCOMPARE(current.value("techniqueId").toString(), "t1");
     QCOMPARE(current.value("figureId").toString(), "f1");
     window.findChildren<QPushButton *>("thumb").last()->click();
@@ -300,8 +306,10 @@ void SharingChecks::reviewConnection()
     QVERIFY(!tags.value("navigationAllowed").toBool());
     QVERIFY(!tags.contains("paperId"));
     const auto sid = tags.value("scopeId");
-    QCOMPARE(call("get_paper", {{"scopeId", sid}, {"paperId", "sample-matrix"}}).value("error").toString(), "outside_scope");
-    QCOMPARE(call("get_evidence", {{"scopeId", sid}, {"paperId", "sample-matrix"}, {"page", 1}})
+    const auto included = call("get_context").value("filter").toObject().value("include").toObject();
+    QCOMPARE(included.value("author").toArray(), QJsonArray{"example author"});
+    QCOMPARE(call("get_paper", {{"scopeId", sid}, {"paperId", "fixture-matrix"}}).value("error").toString(), "outside_scope");
+    QCOMPARE(call("get_evidence", {{"scopeId", sid}, {"paperId", "fixture-matrix"}, {"page", 1}})
                  .value("error").toString(), "outside_scope");
     QJsonObject filter{{"scopeId", sid}, {"include", QJsonObject{{"datasetType", QJsonArray{"network"}}}}};
     const auto results = call("find_techniques", filter);
@@ -311,6 +319,14 @@ void SharingChecks::reviewConnection()
     QVERIFY(!ReviewEndpoint::encode(results).contains(root.toUtf8()));
     const auto overview = call("get_tag_overview", {{"scopeId", sid}, {"category", "datasetType"}});
     QCOMPARE(overview.value("categories").toArray().size(), 1);
+    const auto authors = call("get_tag_overview", {{"scopeId", sid}, {"category", "author"}});
+    const auto category = authors.value("categories").toArray().first().toObject();
+    const auto author = category.value("terms").toArray().first().toObject();
+    QCOMPARE(author.value("label").toString(), "Example Author");
+    filter.insert("include", QJsonObject{{"author", QJsonArray{author.value("id")}}});
+    const auto byAuthor = call("find_techniques", filter).value("results").toArray();
+    QCOMPARE(byAuthor.size(), 1);
+    QCOMPARE(byAuthor.first().toObject().value("authors").toArray(), QJsonArray{"Example Author"});
     filter.insert("rowCategory", "actionTarget");
     filter.insert("columnCategory", "generalization");
     const auto matrix = call("get_tag_matrix", filter);
@@ -322,7 +338,7 @@ void SharingChecks::reviewConnection()
     QVERIFY(visible.value("filter").toObject().value("hasSearch").toBool());
     QVERIFY(!ReviewEndpoint::encode(visible).contains("PRIVATE-NOTE"));
     navigation->click();
-    QJsonObject suggestion{{"scopeId", sid}, {"paperId", "sample-matrix"}, {"techniqueId", "t1"}};
+    QJsonObject suggestion{{"scopeId", sid}, {"paperId", "fixture-matrix"}, {"techniqueId", "t1"}};
     const auto shown = call("show_in_gallery", suggestion);
     QVERIFY(shown.value("displayed").toBool());
     QVERIFY(!shown.contains("figureId") && !shown.contains("notes"));
@@ -348,12 +364,13 @@ void SharingChecks::galleryCommands()
     QTemporaryDir temp;
     GalleryLibrary library(temp.path());
     QVERIFY(library.restore());
+    QVERIFY(LibraryFixture::addPaper(library));
     QVERIFY(library.update(0, {{"notes", "PRIVATE-NOTE"}}));
     QJsonObject filter{{"include", QJsonObject{{"datasetType", QJsonArray{"network"}}}},
                        {"rowCategory", "datasetType"}, {"columnCategory", "marks"}, {"hasSearch", true}};
     int displayed = -1;
     ReviewServer server(library, [&filter] {
-        return QJsonObject{{"paperId", "sample-matrix"}, {"techniqueId", "t1"}, {"filter", filter}};
+        return QJsonObject{{"paperId", "fixture-matrix"}, {"techniqueId", "t1"}, {"filter", filter}};
     });
     connect(&server, &ReviewServer::previewRequested, this, [&displayed](int row, int, const QString &, bool &ok) {
         displayed = row;
@@ -406,6 +423,9 @@ void SharingChecks::galleryCommands()
     const auto matches = run({"find"});
     QCOMPARE(matches.value("techniques").toInt(), 1);
     const auto match = matches.value("results").toArray().first().toObject();
+    QCOMPARE(match.value("authors").toArray(), QJsonArray{"Example Author"});
+    const auto byAuthor = run({"find", "--args", R"({"include":{"author":["example author"]}})"});
+    QCOMPARE(byAuthor.value("papers").toInt(), 1);
     const QJsonObject target{{"paperId", match.value("paperId")}, {"techniqueId", match.value("techniqueId")}};
     const QStringList show{"show", "--args", QString::fromUtf8(ReviewEndpoint::encode(target))};
     QCOMPARE(run(show).value("error").toString(), "navigation_disabled");
@@ -451,6 +471,7 @@ void SharingChecks::reviewRevocation()
     QTemporaryDir temp;
     GalleryLibrary library(temp.path());
     QVERIFY(library.restore());
+    QVERIFY(LibraryFixture::addPaper(library));
     const auto id = library.paperId(0);
     {
         QPdfWriter pdf(library.folder() + "/papers/" + id + "/paper.pdf");

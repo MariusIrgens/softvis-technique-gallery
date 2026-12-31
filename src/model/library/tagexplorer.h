@@ -35,9 +35,6 @@ public:
     /*! Reports schema or unknown term errors instead of silently widening a query. */
     QString error() const;
 
-    /*! Indicates whether a sample can be toggled alongside real records. */
-    bool mixed() const;
-
     /*! Returns matching rows in the same order as the gallery. */
     QList<int> rows() const;
 
@@ -70,7 +67,5 @@ private:
     QHash<QString, QHash<QString, QSet<int>>> m_index;
     QSet<int> m_base;
     QSet<int> m_matches;
-    bool m_mixed = false;
-    bool m_includeSample = false;
     QString m_error;
 };

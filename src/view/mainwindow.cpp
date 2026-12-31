@@ -2,6 +2,7 @@
 #include "gallerystyle.h"
 #include "model/library/paperstore.h"
 #include "reviewbar.h"
+#include "view/gallery/authordialog.h"
 #include "view/gallery/galleryview.h"
 #include "view/papers/codexdialog.h"
 #include "view/papers/papersdialog.h"
@@ -44,13 +45,6 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
     m_reveal = file->addAction(tr("Show Library Folder"), this, [this] {
         if (!QDesktopServices::openUrl(QUrl::fromLocalFile(m_library.folder())))
             QMessageBox::warning(this, tr("Could not show folder"), m_library.folder());
-    });
-    file->addSeparator();
-    m_switches << file->addAction(tr("Open Sample Library"), this, [this] {
-        if (m_library.open(m_library.sampleFolder()))
-            showLibrary();
-        else
-            QMessageBox::warning(this, tr("Could not open sample"), m_library.error());
     });
 
     auto *body = new QWidget;
@@ -99,6 +93,7 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
     connect(m_progress, &QPushButton::clicked, this, &MainWindow::showPapers);
     connect(m_gallery, &GalleryView::importRequested, this, &MainWindow::pickSources);
     connect(m_gallery, &GalleryView::papersRequested, this, &MainWindow::showPapers);
+    connect(m_gallery, &GalleryView::authorsRequested, this, [this] { showAuthors(); });
     connect(&m_queue, &ImportQueue::progress, this, &MainWindow::setProgress);
     connect(&m_queue, &ImportQueue::published, this, [this](const QString &root, const QString &id) {
         if (root != m_library.folder())
@@ -126,6 +121,7 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
         m_pages->setCurrentWidget(m_gallery);
         m_gallery->refresh(row);
     });
+    connect(m_detail, &TechniqueDetail::authorRequested, this, &MainWindow::showAuthors);
     connect(m_detail, &TechniqueDetail::tagRequested, this, [this](const QString &category, const QString &id) {
         m_pages->setCurrentWidget(m_gallery);
         m_gallery->filterTag(category, id);
@@ -179,10 +175,7 @@ void MainWindow::showLibrary()
 
 void MainWindow::handleEmpty()
 {
-    if (m_library.folder().isEmpty())
-        m_library.restore();
-    else if (!m_library.addSample())
-        QMessageBox::warning(this, tr("Could not add sample"), m_library.error());
+    m_library.restore();
     showLibrary();
 }
 
@@ -267,6 +260,16 @@ void MainWindow::startImport(const QStringList &paths, const QStringList &jobs)
     m_queue.startImport(root, settings, paths, jobs, requests);
 }
 
+void MainWindow::showAuthors(const QString &id)
+{
+    AuthorDialog dialog(m_library, id, this);
+    connect(&m_queue, &ImportQueue::published, &dialog, &AuthorDialog::reload);
+    if (dialog.exec() == QDialog::Accepted) {
+        m_pages->setCurrentWidget(m_gallery);
+        m_gallery->showAuthor(dialog.selectedAuthor());
+    }
+}
+
 void MainWindow::showPapers()
 {
     PapersDialog dialog(m_library.folder(), m_queue, m_progress->toolTip(), this);
@@ -331,9 +334,9 @@ QJsonObject MainWindow::reviewContext() const
         auto terms = filters.value(side).toObject();
         terms.remove("year");
         terms.remove("venue");
+        terms.remove("author");
         filters.insert(side, terms);
     }
-    filters.remove("includeSample");
     context.insert("filter", filters);
     if (!selected.isEmpty() && selected == id) {
         context.insert("techniqueId", m_library.technique(row).value("id"));

@@ -16,6 +16,12 @@ private slots:
     /*! Checks automatic assignments, protected edits, backups and repeat opens. */
     void automaticVocabulary();
 
-    /*! Checks combinations, sample handling, unknowns and counts against existing records. */
+    /*! Checks first use and upgrading a library that contained the retired example. */
+    void emptyAndLegacyLibraries();
+
+    /*! Checks full bylines, spelling variants, missing names and papers without cards. */
+    void authorPublications();
+
+    /*! Checks combinations, publication filters, unknowns and counts against existing records. */
     void exploreTags();
 };

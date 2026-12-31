@@ -41,6 +41,9 @@ public:
     /*! Restricts results to techniques carrying the chosen term. */
     void filterTag(const QString &category, const QString &id);
 
+    /*! Starts an unfiltered gallery search for all cards by one exact author. */
+    void showAuthor(const QString &id);
+
     /*! Refreshes new cards while keeping the visible result and scroll position. */
     void appendResults();
 
@@ -51,7 +54,7 @@ signals:
     /*! Requests the detail page for a library row. */
     void requested(int row);
 
-    /*! Requests a sample in an empty library or a retry after a failed open. */
+    /*! Requests a retry after a failed open. */
     void emptyAction();
 
     /*! Requests the PDF or directory picker. */
@@ -59,6 +62,9 @@ signals:
 
     /*! Opens the list of papers and active jobs. */
     void papersRequested();
+
+    /*! Opens the library-wide author directory. */
+    void authorsRequested();
 
 protected:
     /*! Fits whole cards across the window as its size changes. */
@@ -78,6 +84,7 @@ private:
     QPushButton *m_location;
     QPushButton *m_import;
     QPushButton *m_papers;
+    QPushButton *m_authors;
     QJsonObject m_filters;
     TagSidebar *m_sidebar;
     TagMatrix *m_matrix;
@@ -88,6 +95,7 @@ private:
     QPushButton *m_clear;
     QLineEdit *m_query;
     QLabel *m_count;
+    QLabel *m_sizeLabel;
     QSlider *m_size;
     QListWidget *m_cards;
     QWidget *m_empty;

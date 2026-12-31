@@ -1,7 +1,11 @@
 #include "gallerychecks.h"
+#include "libraryfixture.h"
 #include "model/library/gallerylibrary.h"
 #include "model/schema/vocabulary.h"
+#include "view/gallery/authordialog.h"
 #include "view/gallery/galleryview.h"
+#include "model/library/paperstore.h"
+#include "view/papers/pdfviewer.h"
 #include "view/gallerystyle.h"
 #include "view/mainwindow.h"
 
@@ -41,6 +45,7 @@ void GalleryChecks::browseSample()
 {
     QTemporaryDir settings;
     QVERIFY(settings.isValid());
+    QVERIFY(LibraryFixture::prepare(settings.path()));
     {
         MainWindow window(settings.path());
         window.show();
@@ -140,9 +145,100 @@ void GalleryChecks::browseSample()
     QVERIFY(reopened.matches(0, "Adjacency matrix"));
 }
 
+void GalleryChecks::browseAuthors()
+{
+    QTemporaryDir temp;
+    {
+        GalleryLibrary library(temp.path());
+        QVERIFY(library.restore());
+        QVERIFY(LibraryFixture::addPaper(library));
+        const auto dir = library.folder() + "/papers/overview";
+        QVERIFY(QDir().mkpath(dir));
+        const QJsonObject paper{{"title", "A survey without illustrations"}, {"year", 2020},
+                                {"authors", QJsonArray{"Alex Gray", "EXAMPLE AUTHOR"}}};
+        QVERIFY(PaperStore::write(dir + "/paper.json", {{"schemaVersion", 1}, {"paperId", "overview"},
+                    {"paper", paper}, {"techniques", QJsonArray{}}, {"figures", QJsonArray{}}}));
+        QPdfWriter pdf(dir + "/paper.pdf");
+        QPainter painter(&pdf);
+        painter.drawText(40, 60, "Survey");
+    }
+    MainWindow window(temp.path());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *view = window.findChild<GalleryView *>();
+    auto *query = view->findChild<QLineEdit *>("search");
+    auto *cards = view->findChild<QListWidget *>("cards");
+    window.resize(795, 545);
+    query->setText("unrelated");
+    view->filterTag("year", "@unknown");
+    QCOMPARE(cards->count(), 0);
+    bool applied = false;
+    QTimer::singleShot(0, &window, [&applied] {
+        auto *dialog = qobject_cast<AuthorDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        QTimer::singleShot(4000, dialog, &QDialog::reject);
+        auto *search = dialog->findChild<QLineEdit *>("authorSearch");
+        auto *names = dialog->findChild<QTableWidget *>("authors");
+        auto *works = dialog->findChild<QListWidget *>("authorPapers");
+        auto *show = dialog->findChild<QPushButton *>("primary");
+        auto *open = dialog->findChild<QPushButton *>("secondary");
+        QCOMPARE(names->rowCount(), 2);
+        QCOMPARE(dialog->selectedAuthor(), "alex gray");
+        QCOMPARE(works->count(), 1);
+        QVERIFY(!show->isEnabled());
+        QVERIFY(open->isEnabled());
+        open->click();
+        auto *pdf = dialog->findChild<PdfViewer *>();
+        QVERIFY(pdf && pdf->isVisible());
+        pdf->close();
+        search->setText("missing");
+        QCOMPARE(works->count(), 0);
+        QVERIFY(!open->isEnabled());
+        QVERIFY(!show->isEnabled());
+        search->setText("AuTH");
+        QCOMPARE(names->rowCount(), 1);
+        QCOMPARE(dialog->selectedAuthor(), "example author");
+        QCOMPARE(works->count(), 2);
+        QVERIFY(works->item(0)->text().contains("0 techniques"));
+        QVERIFY(works->item(1)->text().contains("1 technique"));
+        works->setCurrentRow(1);
+        QVERIFY(!open->isEnabled());
+        show->click();
+        applied = dialog->result() == QDialog::Accepted;
+    });
+    for (auto *button : view->findChildren<QPushButton *>()) {
+        if (button->text() == "Authors") {
+            button->click();
+            break;
+        }
+    }
+    QVERIFY(applied);
+    QVERIFY(query->text().isEmpty());
+    const QJsonObject expected{{"author", QJsonArray{"example author"}}};
+    QCOMPARE(view->filterState().value("include").toObject(), expected);
+    QCOMPARE(cards->count(), 1);
+    QTest::mouseClick(cards->viewport(), Qt::LeftButton, {}, cards->visualItemRect(cards->item(0)).center());
+    bool selected = false;
+    QTimer::singleShot(0, &window, [&selected] {
+        auto *dialog = qobject_cast<AuthorDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        selected = dialog->selectedAuthor() == "example author";
+        dialog->reject();
+    });
+    for (auto *label : window.findChildren<QLabel *>("muted")) {
+        if (label->text().contains(">Example Author</a>")) {
+            emit label->linkActivated("0");
+            break;
+        }
+    }
+    QVERIFY(selected);
+    QVERIFY(!view->isVisible());
+}
+
 void GalleryChecks::browseTags()
 {
     QTemporaryDir temp;
+    QVERIFY(LibraryFixture::prepare(temp.path()));
     MainWindow window(temp.path());
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));

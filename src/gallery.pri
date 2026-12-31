@@ -7,6 +7,7 @@ SOURCES += \
     $$PWD/model/schema/extractioncontract.cpp \
     $$PWD/model/schema/vocabulary.cpp \
     $$PWD/model/schema/vocabularygrowth.cpp \
+    $$PWD/model/library/authorindex.cpp \
     $$PWD/model/library/gallerylibrary.cpp \
     $$PWD/model/library/paperstore.cpp \
     $$PWD/model/library/tagexplorer.cpp \
@@ -25,6 +26,7 @@ SOURCES += \
     $$PWD/view/gallerystyle.cpp \
     $$PWD/view/mainwindow.cpp \
     $$PWD/view/reviewbar.cpp \
+    $$PWD/view/gallery/authordialog.cpp \
     $$PWD/view/gallery/carddelegate.cpp \
     $$PWD/view/gallery/galleryview.cpp \
     $$PWD/view/gallery/tagmatrix.cpp \
@@ -40,6 +42,7 @@ HEADERS += \
     $$PWD/model/schema/extractioncontract.h \
     $$PWD/model/schema/vocabulary.h \
     $$PWD/model/schema/vocabularygrowth.h \
+    $$PWD/model/library/authorindex.h \
     $$PWD/model/library/gallerylibrary.h \
     $$PWD/model/library/paperstore.h \
     $$PWD/model/library/tagexplorer.h \
@@ -58,6 +61,7 @@ HEADERS += \
     $$PWD/view/gallerystyle.h \
     $$PWD/view/mainwindow.h \
     $$PWD/view/reviewbar.h \
+    $$PWD/view/gallery/authordialog.h \
     $$PWD/view/gallery/carddelegate.h \
     $$PWD/view/gallery/galleryview.h \
     $$PWD/view/gallery/tagmatrix.h \

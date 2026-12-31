@@ -97,6 +97,8 @@ QList<QJsonObject> PaperStore::records(bool includeSkipped) const
             continue;
         const auto ids = base.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
         for (const auto &id : ids) {
+            if (id == legacySampleId)
+                continue;
             const auto dir = base.filePath(id);
             auto record = pending ? pendingJob(id) : read(dir + "/paper.json");
             if (record.isEmpty() || (pending && !includeSkipped && record.value("status") == "Skipped"))

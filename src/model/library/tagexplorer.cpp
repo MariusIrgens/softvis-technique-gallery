@@ -1,4 +1,5 @@
 #include "tagexplorer.h"
+#include "authorindex.h"
 #include "gallerylibrary.h"
 
 #include <algorithm>
@@ -13,7 +14,7 @@
 
 QStringList TagExplorer::keys()
 {
-    return Vocabulary::keys() + QStringList{"venue", "year"};
+    return Vocabulary::keys() + QStringList{"author", "venue", "year"};
 }
 
 TagExplorer::TagExplorer(const GalleryLibrary &library, const QJsonObject &filters, const QString &localSearch)
@@ -24,16 +25,26 @@ TagExplorer::TagExplorer(const GalleryLibrary &library, const QJsonObject &filte
         m_labels[key] = library.vocabulary().terms(key);
         m_labels[key].insert("@unknown", "Unknown");
     }
-    QSet<int> samples;
+    QString previousPaper;
+    QJsonArray byline;
     for (int row = 0; row < library.count(); ++row) {
         const auto paper = library.paper(row);
+        const auto paperId = library.paperId(row);
+        if (paperId != previousPaper) {
+            previousPaper = paperId;
+            byline = {};
+            for (const auto &name : AuthorIndex::names(paper)) {
+                const auto id = AuthorIndex::id(name);
+                if (!m_labels["author"].contains(id))
+                    m_labels["author"].insert(id, name);
+                byline.append(id);
+            }
+        }
         const auto tags = library.technique(row).value("tags").toObject();
-        if (library.isSample(row))
-            samples.insert(row);
         if (localSearch.isEmpty() || library.matches(row, localSearch))
             m_base.insert(row);
         for (const auto &key : categories) {
-            auto values = tags.value(key).toArray();
+            auto values = key == "author" ? byline : tags.value(key).toArray();
             if (key == "year" || key == "venue") {
                 const auto value = paper.value(key).toVariant().toString().trimmed();
                 if (!value.isEmpty()) {
@@ -47,10 +58,6 @@ TagExplorer::TagExplorer(const GalleryLibrary &library, const QJsonObject &filte
                 m_index[key][id.toString()].insert(row);
         }
     }
-    m_mixed = !samples.isEmpty() && samples.size() < library.count();
-    m_includeSample = filters.value("includeSample").toBool(!m_mixed);
-    if (!m_includeSample)
-        m_base.subtract(samples);
     for (const auto &side : {m_include, m_exclude}) {
         for (auto it = side.begin(); it != side.end(); ++it) {
             for (const auto &id : it.value().toArray()) {
@@ -110,6 +117,8 @@ void TagExplorer::narrow(QJsonObject &filters, const QString &key, const QString
 
 QString TagExplorer::label(const QString &key) const
 {
+    if (key == "author")
+        return "Author";
     if (key == "year")
         return "Year";
     if (key == "venue")
@@ -125,11 +134,6 @@ QString TagExplorer::term(const QString &key, const QString &id) const
 QString TagExplorer::error() const
 {
     return m_error;
-}
-
-bool TagExplorer::mixed() const
-{
-    return m_mixed;
 }
 
 QSet<int> TagExplorer::select(const QString &skip) const
@@ -169,7 +173,7 @@ int TagExplorer::papers(const QSet<int> &rows) const
 
 QJsonObject TagExplorer::totals() const
 {
-    return {{"techniques", m_matches.size()}, {"papers", papers(m_matches)}, {"includeSample", m_includeSample}};
+    return {{"techniques", m_matches.size()}, {"papers", papers(m_matches)}};
 }
 
 QJsonArray TagExplorer::terms(const QString &key, bool axis, bool byPaper) const
@@ -261,7 +265,7 @@ QJsonObject TagExplorer::find(int offset, int limit) const
         matches.append(QJsonObject{{"paperId", m_library.paperId(row)}, {"paperTitle", paper.value("title").toString()},
                                    {"venue", paper.value("venue").toString()}, {"year", paper.value("year").toVariant().toString()},
                                    {"techniqueId", card.value("id").toString()}, {"name", card.value("name").toString()},
-                                   {"sample", m_library.isSample(row)}, {"tags", tags}});
+                                   {"authors", QJsonArray::fromStringList(AuthorIndex::names(paper))}, {"tags", tags}});
     }
     result.insert("results", matches);
     result.insert("offset", offset);

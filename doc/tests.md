@@ -44,6 +44,7 @@ suite keeps the requested filename.
 ./build/checks/app/starter-checks validateTags
 ./build/checks/app/starter-checks automaticVocabulary lightDropdowns
 ./build/checks/app/starter-checks exploreTags browseTags
+./build/checks/app/starter-checks emptyAndLegacyLibraries authorPublications browseAuthors
 ./build/checks/app/starter-checks portableLibrary
 ./build/checks/app/starter-checks checkContract
 ./build/checks/app/starter-checks extractPaper
@@ -65,9 +66,15 @@ The gallery checks use temporary preferences and libraries.
   updates and repeated opens of a temporary library.
 - `lightDropdowns` applies a dark palette, opens fixed and editable selectors
   and an action menu, and checks the popup colors and rendered background.
-- `exploreTags` checks a PDF-free library, sample visibility, hidden cards,
+- `emptyAndLegacyLibraries` verifies that fresh libraries start empty and
+  existing imports survive when the retired example is omitted.
+- `authorPublications` checks coauthors, spelling variants, blank bylines,
+  year order and counts for papers with hidden or no cards.
+- `browseAuthors` searches the directory, opens a PDF without a card,
+  applies an author filter and follows a byline link from a technique.
+- `exploreTags` checks a PDF-free library, hidden cards,
   multiple tags, same-card intersections, exclusions, unknown versus None,
-  venue and year, distinct papers, pagination and an edit after publication.
+  author, venue and year, distinct papers, pagination and an edit after publication.
 - `browseTags` switches the sidebar and matrix, swaps axes, selects a
   count, visits a card and verifies that the search and filters survive.
 - `portableLibrary` checks locking, folder moves, failed switches, previous
@@ -121,7 +128,7 @@ one-paper evidence, navigation and revocation without registering an MCP server.
 `reviewConnection` needs permission to use local sockets. It skips when
 the helper is unspecified or an existing review is advertised. It launches
 two copies of the supplied executable with `--mcp` and uses a temporary
-window, sample library and generated PDF. It checks discovery while closed,
+window, test library and generated PDF. It checks discovery while closed,
 denial, matching codes, competing helpers, stale revisions, selection,
 PNG results, PDF text, cropping, stop, a new scope and disconnect. It
 also exercises all three tag tools, verifies that one-paper approval

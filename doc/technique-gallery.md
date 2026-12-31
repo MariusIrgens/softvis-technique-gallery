@@ -23,28 +23,22 @@ for every image and claim.
 
 ## Try Stage 1
 
-1. Choose **Build → Build & Run** in Visual First. With no library selected,
-   the app opens **Sample Library**. Its one card represents a fictional
-   package matrix with two illustrations.
-2. Open the card and read **What**, **Why** and **How**. Select the second
-   thumbnail or press Right to see the highlighted Search row. Choose
-   **Set as cover**. The change saves immediately.
-3. Choose **Edit tags → Manipulate**, check **Pan** and choose **Save changes**.
-   This is a test edit. The example only describes selection.
-4. Quit and relaunch. Check that the gallery shows the highlighted row,
-   the detail opens on Fig. 3b and **Manipulate** includes **Pan**.
-   To restore the example, uncheck **Pan** and set Fig. 2 as the cover.
+1. Choose **Build → Build & Run** in Visual First. On first use the gallery
+   opens an empty local library. Open a saved library or
+   [import papers](#try-stage-2) to populate it.
+2. Open a card and read **What**, **Why** and **How**. With multiple figures,
+   choose another thumbnail or press Right. **Set as cover** saves immediately.
+3. Choose **Edit tags** to correct a category and save the change.
+4. Quit and relaunch. Check the cover and tags in the same library.
 
-The two [sample illustrations](../assets/sample/) accompany the
-[fixture](../tests/fixtures/technique-gallery-extraction.json). The example
-has no source PDF.
+The [fictional paper and figures](../tests/fixtures/) used by the automated
+tests are bundled only with the test executable.
 
 ## Try Stage 2
 
 1. Use **File → Create Library…** to choose a new or empty folder for real
    papers, or use **Open Library…** for an existing folder. Check the name
-   in the top right. Imports go to this folder, including when the sample
-   library is active.
+   in the top right. Imports go to this folder.
 2. Use **Codex → Test connection…** to check the signed-in CLI with two
    generated panels. **Codex → Settings…** offers an executable override,
    image model, reasoning level, timeout and **Parallel paper reviewers**.
@@ -104,9 +98,13 @@ Saved tag edits take effect when you return from a card.
    by distinct publications. A paper counts once per cell even if it has
    multiple qualifying cards. A multi-tag card can contribute to several
    cells, so their counts need not add up to the header total.
-5. In libraries with both imported and sample techniques, the example is
-   excluded by default. Use **Include sample technique** below the sidebar
-   to bring it back. A sample-only library still displays its example.
+5. Choose **Authors** or click a name under **Source paper** on a technique.
+   Search by part of a name. Select a name to see every published paper
+   in the library with that byline, newest first, including papers with no
+   visible techniques. Select a paper to **Open PDF**. **Show techniques**
+   replaces the gallery search and filters with that author. To keep other
+   filters, use **Tags → Publication → Author** or choose **Author** as a
+   matrix axis. These two views count only papers with matching cards.
 6. To browse together, use [Codex → Explore library tags…](codex-review.md#explore-library-tags).
    Use **Copy command**, paste it in your local chat and approve the
    matching code. Enable **Allow navigation** to let the chat
@@ -138,13 +136,10 @@ and the sample response in the [extraction fixture](../tests/fixtures/technique-
 
 ### Gallery
 
-Open on a resizable grid. In stage 1, start with the editable sample and
-offer **Create Library…** and **Open Library…** in **File** and the folder
-menu. On subsequent launches, reopen the
+Open on a resizable grid. Offer **Create Library…** and **Open Library…**
+in **File** and the folder menu. On subsequent launches, reopen the
 [chosen folder](#one-library-for-development-and-packaged-builds).
-New libraries start empty. **Add sample technique** copies the example into
-an empty library on request. **Open Sample Library** returns to the separate
-sample. Stage 2 adds **Drop PDFs or folders here** and file and folder pickers.
+New libraries start empty. Drop PDFs or folders here or use **Import**.
 
 Each card shows an uncropped, aspect-preserving preview, the technique
 name, venue and year, and an image count when there is more than one.
@@ -152,9 +147,9 @@ Let the researcher adjust the
 thumbnail size. Load previews on demand and keep the card under the pointer
 stable when imports finish.
 
-Keep search, **Tags**, **Matrix**, **Import** and a compact processing indicator in
+Keep search, **Tags**, **Matrix**, **Authors**, **Import** and a compact processing indicator in
 the toolbar. A collapsible panel exposes all eleven categories under
-Context, What, Why and How. Also offer venue and year filters. Show active
+Context, What, Why and How. Also offer author, venue and year filters. Show active
 filters, **Clear filters** and the number of matching techniques.
 
 - Search technique names, summaries, tag labels, paper titles, authors and
@@ -172,6 +167,16 @@ filters, **Clear filters** and the number of matching techniques.
 The [sample matrix](../tests/fixtures/technique-gallery-extraction.json)
 should appear. A node-link view in the same paper should have no effect
 on the matrix's eligibility.
+
+### Authors
+
+Use the saved author strings in each paper. Every coauthor gets credit for
+the paper once. Ignore differences in case, whitespace and equivalent
+Unicode composition. Keep initials, punctuation, accents and name order
+distinct. Identical full names share an entry. A missing or blank byline
+belongs to **Unknown**. Author grouping is independent of the eleven tag
+categories and requires no edits, vocabulary migration or re-extraction.
+Papers appear as soon as publication finishes. Pending jobs stay in **Papers**.
 
 ### Technique detail
 
@@ -557,10 +562,11 @@ lock cannot coordinate simultaneous edits across separate synced copies.
   changes on a copy. Back up before migration and leave an unsupported
   library untouched, with guidance on which build can open it.
 - **Test isolation.** Automated tests use temporary libraries and preferences.
-  In the app, the first-run **Sample Library** lives next to
-  `library-location.json` so sample edits survive a restart. Ordinary runs
-  use the shared selection. Release packages include the seed vocabulary
-  and demo assets and exclude personal libraries and preferences.
+  On first use the app creates an empty `Library` folder next to
+  `library-location.json`. Earlier versions allowed imports into **Sample
+  Library**. Keep that folder accessible and skip its reserved
+  `papers/sample-matrix` directory without changing any files there.
+  Development and release builds omit the fictional example and its images.
 
 ### Response contract
 
@@ -675,14 +681,15 @@ workflow sends every page together and never silently truncates a paper.
 
 | Stage | Demonstration |
 | --- | --- |
-| 1. Browse | Load the sample response with two corresponding test images. Show one card, read the summaries, change the cover, edit a tag and verify both changes after restart. |
+| 1. Browse | Verify a new library is empty. In a test library load the fixture with two corresponding images. Show one card, read the summaries, change the cover, edit a tag and verify both changes after restart. |
 | 2. Extract | Complete the real-paper milestone. Compare crops with the PDF and open the selected image's page. Include a vector figure and a page with two panels. |
 | Parallel imports | Hold three of four papers in progress, finish the second first and check that the fourth starts. Verify shared tags, per-paper progress, pause, cancel, reduced concurrency on request limits and the one-reviewer setting. |
 | 2.5a. Connect | Discover the tools while the gallery is closed. Pair with a shared window, check the current selection, then stop and verify that access ends. |
 | 2.5b. Explore | Read the Growing Squares cards, extraction notes and vocabulary decisions. Compare Figure 9 with page 9 without editing the record. |
 | 2.5c. Collaborate | Allow navigation separately. Preview a suggested technique and return to the previous view. Editing through chat remains planned. |
 | 2.5d. Search across papers (delivered with Stage 3) | Offer a separate tag scope explicitly and keep notes private in searches and counts. |
-| 3. Browse tags | Run the network dependency query above. Exercise all eleven categories, venue, year, multiple values, exclusions, unknowns and explicit None. Check matrix drill-down, distinct paper counts and agreement with MCP. Conditions must match on the same technique. |
+| 3. Browse authors | Find a coauthor across years, open a paper without cards, then show all their techniques. Verify new imports appear without rescanning. |
+| 3. Browse tags | Run the network dependency query above. Exercise all eleven categories, author, venue, year, multiple values, exclusions, unknowns and explicit None. Check matrix drill-down, distinct paper counts and agreement with MCP. Conditions must match on the same technique. |
 | 3.5. Grow vocabulary | Open a copy with outstanding suggestions offline. Verify automatic tags in search, the matrix and Codex. Reopen to check that edits survive and terms appear once. |
 | 4. Curate | Run all six card-count cases. Merge, split, remove and restore. Reprocess and check that edits survive. Detach a shared image and verify the other card remains intact. |
 | 5. Scale | Import a nested folder with a duplicate, an unreadable paper and a valid paper with no eligible technique. Interrupt and restart. Verify three distinct outcomes, no duplicate cards and responsive browsing. |

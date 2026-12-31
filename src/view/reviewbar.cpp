@@ -76,7 +76,7 @@ void ReviewBar::refresh()
     m_title->setToolTip(title);
     if (pending) {
         m_title->setText(tr("Match code %1  ·  %2").arg(m_server.code(), shortTitle));
-        const auto scope = tags ? tr("Shares library tags, filters, titles, venues, years and IDs. Notes and PDFs stay private.")
+        const auto scope = tags ? tr("Shares library tags, filters, titles, authors, venues, years and IDs. Notes and PDFs stay private.")
                                 : tr("Shares this paper’s cards, selection, text and images. Notes stay private.");
         m_message->setText(scope + (m_server.commandSession() ? tr(" Allow only a matching code.")
                                                              : tr(" Other chats may use this MCP connection.")));

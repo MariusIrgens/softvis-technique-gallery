@@ -2,7 +2,6 @@
 #include "view/gallerystyle.h"
 
 #include <QBoxLayout>
-#include <QCheckBox>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
@@ -10,7 +9,6 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QSignalBlocker>
 #include <QTimer>
 
 /*!
@@ -34,17 +32,10 @@ TagSidebar::TagSidebar()
     m_scroll->setWidgetResizable(true);
     m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     layout->addWidget(m_scroll, 1);
-    m_sample = new QCheckBox(tr("Include sample technique"));
-    m_sample->setObjectName("includeSample");
-    layout->addWidget(m_sample, 0, Qt::AlignHCenter);
-    connect(m_sample, &QCheckBox::toggled, this, &TagSidebar::sampleChanged);
 }
 
-void TagSidebar::display(const QJsonObject &overview, bool papers, bool mixed)
+void TagSidebar::display(const QJsonObject &overview, bool papers)
 {
-    const QSignalBlocker guard(m_sample);
-    m_sample->setVisible(mixed);
-    m_sample->setChecked(overview.value("includeSample").toBool());
     const int position = m_scroll->verticalScrollBar()->value();
     const auto focus = focusWidget() ? focusWidget()->objectName() : QString();
     if (auto *previous = m_scroll->takeWidget())

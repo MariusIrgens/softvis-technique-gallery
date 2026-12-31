@@ -147,7 +147,7 @@ QJsonObject GalleryCommand::query(const QString &name, QJsonObject args, bool al
             return context;
         filters = context.value("filter").toObject();
         if (!all) {
-            for (const auto &key : {"include", "exclude", "includeSample"}) {
+            for (const auto &key : {"include", "exclude"}) {
                 if (!args.contains(key) && filters.contains(key))
                     args.insert(key, filters.value(key));
             }

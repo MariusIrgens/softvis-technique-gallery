@@ -10,6 +10,9 @@ private slots:
     /*! Exercises the gallery, cover selection and tag editor across a restart. */
     void browseSample();
 
+    /*! Checks author search, opening a paper without cards and byline navigation. */
+    void browseAuthors();
+
     /*! Exercises the sidebar, search, count selector, matrix drill-down and detail return. */
     void browseTags();
 

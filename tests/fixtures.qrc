@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/fixtures">
+        <file alias="extraction.json">fixtures/technique-gallery-extraction.json</file>
+        <file alias="f1.png">fixtures/figures/f1.png</file>
+        <file alias="f2.png">fixtures/figures/f2.png</file>
+    </qresource>
+</RCC>

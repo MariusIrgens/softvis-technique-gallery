@@ -18,6 +18,7 @@
 #include <QScrollBar>
 #include <QScrollArea>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QSlider>
 
 /*!
@@ -89,15 +90,21 @@ GalleryView::GalleryView(const GalleryLibrary &library, QMenu *fileMenu, QWidget
     m_count->setWordWrap(false);
     header->addWidget(m_count, 0, Qt::AlignVCenter);
     header->addStretch();
+    m_authors = GalleryStyle::button(tr("Authors"), "quiet");
+    m_authors->setToolTip(tr("Browse all published papers by author"));
+    connect(m_authors, &QPushButton::clicked, this, &GalleryView::authorsRequested);
+    header->addWidget(m_authors);
     m_papers = GalleryStyle::button(tr("Papers"), "quiet");
     connect(m_papers, &QPushButton::clicked, this, &GalleryView::papersRequested);
     header->addWidget(m_papers);
-    auto *sizeLabel = GalleryStyle::label(tr("Card size"), "muted");
-    header->addWidget(sizeLabel);
+    m_sizeLabel = GalleryStyle::label(tr("Card size"), "muted");
+    header->addWidget(m_sizeLabel);
     m_size = new QSlider(Qt::Horizontal);
     m_size->setObjectName("cardSize");
     m_size->setAccessibleName(tr("Card size"));
-    m_size->setFixedWidth(116);
+    m_size->setToolTip(tr("Card size"));
+    m_size->setMinimumWidth(64);
+    m_size->setMaximumWidth(116);
     m_size->setRange(0, 3);
     m_size->setValue(3);
     header->addWidget(m_size);
@@ -147,8 +154,8 @@ GalleryView::GalleryView(const GalleryLibrary &library, QMenu *fileMenu, QWidget
     empty->addStretch(2);
     grid->addWidget(m_empty, 1);
     connect(m_tags, &QPushButton::toggled, this, [this] { refresh(-2); });
-    connect(m_compare, &QPushButton::toggled, this, [this, sizeLabel](bool matrix) {
-        sizeLabel->setVisible(!matrix);
+    connect(m_compare, &QPushButton::toggled, this, [this](bool matrix) {
+        m_sizeLabel->setVisible(!matrix && width() >= 900);
         m_size->setVisible(!matrix);
         refresh(-2);
     });
@@ -156,14 +163,10 @@ GalleryView::GalleryView(const GalleryLibrary &library, QMenu *fileMenu, QWidget
     connect(m_sidebar, &TagSidebar::expanded, this, [this] {
         const TagExplorer explorer(m_library, m_filters, m_query->text());
         const bool papers = m_unit->currentIndex() == 1;
-        m_sidebar->display(explorer.overview({}, papers), papers, explorer.mixed());
+        m_sidebar->display(explorer.overview({}, papers), papers);
     });
     connect(m_sidebar, &TagSidebar::toggled, this, [this](const QString &key, const QString &id, bool exclude) {
         TagExplorer::toggle(m_filters, key, id, exclude);
-        refresh(-1);
-    });
-    connect(m_sidebar, &TagSidebar::sampleChanged, this, [this](bool include) {
-        m_filters.insert("includeSample", include);
         refresh(-1);
     });
     connect(m_matrix, &TagMatrix::axesChanged, this, [this] {
@@ -192,6 +195,8 @@ GalleryView::GalleryView(const GalleryLibrary &library, QMenu *fileMenu, QWidget
         if (m_library.count()) {
             m_query->clear();
             filterTag({}, {});
+        } else if (!m_library.folder().isEmpty()) {
+            emit importRequested(false);
         } else {
             emit emptyAction();
         }
@@ -213,6 +218,7 @@ void GalleryView::reload()
     m_compare->setChecked(false);
     m_tags->setChecked(m_library.count() > 1);
     m_papers->setEnabled(!path.isEmpty());
+    m_authors->setEnabled(!path.isEmpty());
     setBusy(false);
     m_query->setEnabled(m_library.count() > 0);
     m_query->clear();
@@ -247,7 +253,7 @@ void GalleryView::refresh(int row)
             m_action->setText(tr("Clear search and filter"));
         } else {
             m_message->setText(tr("Drop PDFs or folders here, or choose Import."));
-            m_action->setText(tr("Add sample technique"));
+            m_action->setText(tr("Import PDFs…"));
         }
     }
     layoutCards();
@@ -267,7 +273,7 @@ void GalleryView::showTags(const TagExplorer &explorer)
     m_sidebar->setVisible(m_tags->isChecked());
     m_matrix->setVisible(m_compare->isChecked() && !m_results.isEmpty());
     if (!m_sidebar->isHidden())
-        m_sidebar->display(explorer.overview({}, papers), papers, explorer.mixed());
+        m_sidebar->display(explorer.overview({}, papers), papers);
     if (!m_matrix->isHidden())
         m_matrix->display(explorer, papers);
     showFilters(explorer);
@@ -288,8 +294,9 @@ void GalleryView::showFilters(const TagExplorer &explorer)
                 const bool exclude = field == "exclude";
                 const auto id = value.toString();
                 const auto term = explorer.term(key, id);
+                const bool qualify = key == "author" || id == "@unknown" || id == "none";
                 const auto text = (exclude ? tr("Exclude ") : QString())
-                                  + (id == "@unknown" || id == "none" ? explorer.label(key) + " · " : "") + term;
+                                  + (qualify ? explorer.label(key) + " · " : "") + term;
                 auto *remove = GalleryStyle::button(fontMetrics().elidedText(text, Qt::ElideMiddle, 240)
                                                    .replace("&", "&&") + "   ×", exclude ? "negativeChip" : "chip");
                 remove->setToolTip(tr("Remove filter · %1 · %2").arg(explorer.label(key), term));
@@ -344,8 +351,18 @@ void GalleryView::filterTag(const QString &category, const QString &id)
     refresh(-1);
 }
 
+void GalleryView::showAuthor(const QString &id)
+{
+    const QSignalBlocker guard(m_query);
+    m_query->clear();
+    m_filters = {};
+    filterTag("author", id);
+}
+
 void GalleryView::appendResults()
 {
+    if (m_library.count())
+        m_action->setEnabled(true);
     m_query->setEnabled(m_library.count() > 0);
     refresh(m_cards->currentItem() ? m_cards->currentItem()->data(Qt::UserRole).toInt() : -2);
 }
@@ -353,12 +370,14 @@ void GalleryView::appendResults()
 void GalleryView::setBusy(bool busy)
 {
     m_import->setEnabled(!busy && !m_library.folder().isEmpty());
+    m_action->setEnabled(!busy || m_library.count() > 0);
     m_papers->setText(busy ? tr("Processing…") : tr("Papers"));
 }
 
 void GalleryView::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
+    m_sizeLabel->setVisible(!m_compare->isChecked() && width() >= 900);
     layoutCards();
 }
 

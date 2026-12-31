@@ -36,6 +36,9 @@ private:
     /*! Explains the request and starts a single background batch. */
     void startImport(const QStringList &paths, const QStringList &jobs = {});
 
+    /*! Browses all publications, optionally starting on one name from a byline. */
+    void showAuthors(const QString &id = {});
+
     /*! Shows committed results and recovery options for unfinished jobs. */
     void showPapers();
 
@@ -57,7 +60,7 @@ private:
     /*! Displays the active library after a successful switch or first launch. */
     void showLibrary();
 
-    /*! Offers a recovery action for an unavailable library or an empty collection. */
+    /*! Retries opening the saved library. */
     void handleEmpty();
 
     GalleryLibrary m_library;

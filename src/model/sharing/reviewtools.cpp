@@ -28,8 +28,8 @@ QJsonArray ReviewTools::definitions()
     add("gallery_status", "Check the local connection. After approval returns scopeId, scope and allowed capabilities.");
     add("gallery_connect", "Request the access offered by the user. Show the matching code to the "
                            "user and wait for approval in the gallery. Then call gallery_status.");
-    add("get_context", "Read the current selection. In library_tags mode use filter.include, filter.exclude "
-                       "and filter.includeSample for matching tag queries. Private search text is omitted.");
+    add("get_context", "Read the current selection. In library_tags mode use filter.include and filter.exclude "
+                       "for matching tag queries. Private search text is omitted.");
     add("get_paper", "List the shared paper's metadata, cards, extraction notes and automatic vocabulary decisions. "
                      "Use scopeId and paperId from gallery_status. Optional recordRevision guards against edits.",
         scope, keys);
@@ -60,18 +60,17 @@ QJsonArray ReviewTools::definitions()
         keysByName.insert(key, termList);
     const QJsonObject categories{{"type", "object"}, {"properties", keysByName}, {"additionalProperties", false}};
     const QJsonObject dimension{{"type", "string"}, {"enum", QJsonArray::fromStringList(TagExplorer::keys())}};
-    const QJsonObject filters{{"scopeId", id}, {"include", categories}, {"exclude", categories},
-                              {"includeSample", QJsonObject{{"type", "boolean"}}}};
+    const QJsonObject filters{{"scopeId", id}, {"include", categories}, {"exclude", categories}};
     auto overview = filters;
     overview.insert("category", dimension);
     add("get_tag_overview", "Library tags only. Get category keys, term IDs, labels and technique and distinct "
         "paper counts. Optionally request one category. available counts omit that category's own filters. "
-        "@unknown means unassigned, none means verified absence. Sample omitted by default in mixed libraries.",
+        "@unknown means unassigned, none means verified absence. Use category author for bylines.",
         overview, {"scopeId"});
     auto search = filters;
     search.insert("offset", QJsonObject{{"type", "integer"}, {"minimum", 0}});
     search.insert("limit", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 50}});
-    add("find_techniques", "Library tags only. List public card names, paper metadata and tag IDs. "
+    add("find_techniques", "Library tags only. List card names, authors, publication details and tag IDs. "
         "Pass include and exclude as category keys mapped to lists of term IDs. Match any value per category, "
         "all categories on one technique, then reject exclusions. Default 20 cards. Continue at nextOffset.",
         search, {"scopeId"});
@@ -102,9 +101,6 @@ bool ReviewTools::accepts(const QString &tool, const QJsonObject &args)
                 return false;
             if (it.key() == "include" || it.key() == "exclude") {
                 if (!TagExplorer::validTerms(it.value()))
-                    return false;
-            } else if (it.key() == "includeSample") {
-                if (!it.value().isBool())
                     return false;
             } else if (it.key() == "limit" || it.key() == "offset") {
                 const int n = it.value().toInt(-1);

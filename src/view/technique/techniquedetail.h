@@ -32,6 +32,9 @@ signals:
     /*! Returns to the gallery with this row selected. */
     void back(int row);
 
+    /*! Opens the publication list for a selected byline name. */
+    void authorRequested(const QString &id);
+
     /*! Filters the gallery by an exact category and term identifier. */
     void tagRequested(const QString &category, const QString &id);
 
