@@ -47,9 +47,9 @@ ReviewBar::ReviewBar(ReviewServer &server, const GalleryLibrary &library)
                      "separately. Use only gallery tools.")
                 : tr("Use technique_gallery. Call gallery_status and, if ready, "
             "gallery_connect. Show me the code and wait for me to approve in the gallery. After approval, "
-            "check status and get_context, then use get_paper to list the cards and review issues. "
-            "Keep vocabulary proposals separate. Let's check one issue at a time against the saved figures "
-            "and PDF pages. Only use the gallery tools to read the paper.");
+            "check status and get_context, then use get_paper to list the cards. Use the saved figures "
+            "and PDF pages to answer my questions. Vocabulary decisions are already applied. "
+            "Only use the gallery tools to read the paper.");
         QApplication::clipboard()->setText(prompt);
         m_copy->setText(tr("Prompt copied"));
     });

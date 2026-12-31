@@ -11,7 +11,7 @@ public:
     /*! Captures one approved publication for a bounded read or background render. */
     PaperReview(const QString &root, const QJsonObject &record);
 
-    /*! Lists visible techniques and separate revision-local issues and proposals. */
+    /*! Lists visible techniques, extraction notes and automatic vocabulary decisions. */
     QJsonObject summary(const QString &revision) const;
 
     /*! Resolves the selected card's ordered figures, components and vocabulary. */

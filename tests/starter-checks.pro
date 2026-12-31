@@ -33,6 +33,7 @@ SOURCES += \
     ../src/view/pdfviewer.cpp \
     ../src/model/gallerylibrary.cpp \
     ../src/model/vocabulary.cpp \
+    ../src/model/vocabularygrowth.cpp \
     ../src/view/canvasview.cpp \
     ../src/view/carddelegate.cpp \
     ../src/view/galleryview.cpp \
@@ -63,6 +64,7 @@ HEADERS += \
     ../src/view/pdfviewer.h \
     ../src/model/gallerylibrary.h \
     ../src/model/vocabulary.h \
+    ../src/model/vocabularygrowth.h \
     ../src/view/canvasview.h \
     ../src/view/carddelegate.h \
     ../src/view/galleryview.h \

@@ -8,6 +8,8 @@
 #include "model/reviewserver.h"
 #include "model/reviewtools.h"
 #include "model/tagexplorer.h"
+#include "model/vocabularygrowth.h"
+#include "view/gallerystyle.h"
 #include "view/galleryview.h"
 #include "view/pdfviewer.h"
 #include "view/mainwindow.h"
@@ -24,6 +26,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QLocalSocket>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
@@ -225,6 +228,160 @@ void StarterChecks::portableLibrary()
     QVERIFY(!restored.update(0, {{"coverId", "f2"}}));
 }
 
+void StarterChecks::automaticVocabulary()
+{
+    QTemporaryDir prefs;
+    QVERIFY(prefs.isValid());
+    QString root;
+    {
+        GalleryLibrary library(prefs.path());
+        QVERIFY(library.restore());
+        root = library.folder();
+    }
+    const auto path = root + "/papers/sample-matrix/paper.json";
+    const auto vocabularyPath = root + "/vocabulary.json";
+    const auto seed = PaperStore::read(vocabularyPath);
+    auto old = PaperStore::read(path);
+    const auto suggestion = [](const QString &key, const QString &label, int page = 3) {
+        return QJsonObject{{"category", key}, {"label", label}, {"techniqueId", "t1"},
+                           {"page", page}, {"reason", "The caption describes this task."}};
+    };
+    old.insert("pagesExamined", QJsonArray{1, 2, 3, 4});
+    old.insert("status", "Needs review");
+    old.insert("proposals", QJsonArray{suggestion("actionTarget", " identify   conflicts "),
+                                      suggestion("actionTarget", "Identify Conflict"),
+                                      suggestion("actionTarget", "Identify dependency"),
+                                      suggestion("generalization", "Node link diagrams"),
+                                      suggestion("generalization", "Voronoi treemap"),
+                                      suggestion("generalization", "Kiviat diagram (radar chart)"),
+                                      suggestion("generalization", "Spider chart"),
+                                      suggestion("marks", "Text glyphs"),
+                                      suggestion("generalization", "uml state chart"),
+                                      suggestion("facet", "Related diagrams"),
+                                      suggestion("domain", "Layout algorithm"),
+                                      suggestion("reduce", "Unknown"),
+                                      suggestion("domain", "Missing evidence", 9),
+                                      suggestion("marks", "<invalid>")});
+    QVERIFY(PaperStore::write(path, old));
+    auto edited = old;
+    auto definitions = seed;
+    edited.insert("editHistory", QJsonArray{QJsonObject{{"techniqueId", "t1"},
+                  {"changes", QJsonObject{{"tags", QJsonObject{}}}}}});
+    VocabularyGrowth::apply(definitions, edited);
+    QCOMPARE(definitions, seed);
+    QCOMPARE(edited.value("techniques"), old.value("techniques"));
+    QCOMPARE(edited.value("vocabularyDecisions").toArray().first().toObject().value("outcome").toString(), "kept-edit");
+    QVERIFY(!PaperStore::saveAutomatic(path, edited, old));
+    QCOMPARE(PaperStore::read(path), old);
+    QVERIFY(!QFileInfo::exists(path + ".before-automatic"));
+    QJsonObject saved;
+    {
+        GalleryLibrary library(prefs.path());
+        QVERIFY2(library.restore(), qPrintable(library.error()));
+        definitions = PaperStore::read(vocabularyPath);
+        QVERIFY(VocabularyGrowth::compatible(seed, definitions));
+        QVERIFY(!VocabularyGrowth::compatible(definitions, seed));
+        auto changed = definitions;
+        auto categories = changed.value("categories").toObject();
+        auto marks = categories.value("marks").toObject();
+        auto labels = marks.value("terms").toObject();
+        labels.insert("areas", "Other");
+        marks.insert("terms", labels);
+        categories.insert("marks", marks);
+        changed.insert("categories", categories);
+        QVERIFY(!VocabularyGrowth::compatible(seed, changed));
+        QCOMPARE(definitions.value("revision").toInt(), 2);
+        QCOMPARE(PaperStore::read(vocabularyPath + ".before-automatic"), seed);
+        QCOMPARE(PaperStore::read(path + ".before-automatic"), old);
+        saved = library.publishedPaper("sample-matrix");
+        QCOMPARE(saved.value("vocabularyRevision").toInt(), 1);
+        QCOMPARE(saved.value("resolvedVocabularyRevision").toInt(), 2);
+        QCOMPARE(saved.value("status").toString(), "Complete");
+        QVERIFY(saved.value("proposals").toArray().isEmpty());
+        const auto decisions = PaperReview(root, saved).summary("v2").value("vocabularyDecisions").toArray();
+        QCOMPARE(decisions.size(), old.value("proposals").toArray().size());
+        QCOMPARE(decisions.first().toObject().value("page").toInt(), 3);
+        QCOMPARE(decisions.at(1).toObject().value("outcome").toString(), "reused");
+        QCOMPARE(decisions.at(1).toObject().value("termId").toString(), "identify-conflicts");
+        const auto tags = library.technique(0).value("tags").toObject();
+        QCOMPARE(tags.value("actionTarget").toArray(), (QJsonArray{"identify-dependencies", "identify-conflicts"}));
+        QCOMPARE(tags.value("facet").toArray(), QJsonArray{"none"});
+        QCOMPARE(tags.value("domain").toArray(), QJsonArray{"source-code-comprehension-and-analysis"});
+        QCOMPARE(tags.value("marks").toArray(), (QJsonArray{"areas", "text"}));
+        QCOMPARE(tags.value("reduce").toArray(), QJsonArray{});
+        QCOMPARE(tags.value("generalization").toArray(),
+                 (QJsonArray{"adjacency-matrix", "node-link-diagram", "treemap", "radar-chart", "uml-state-chart"}));
+        const TagExplorer index(library);
+        QCOMPARE(index.term("generalization", "radar-chart"), "Radar chart");
+        QCOMPARE(index.term("generalization", "uml-state-chart"), "UML state chart");
+        QCOMPARE(index.term("actionTarget", "identify-conflicts"), "Identify Conflicts");
+    }
+    {
+        GalleryLibrary reopened(prefs.path());
+        QVERIFY(reopened.restore());
+        QCOMPARE(PaperStore::read(vocabularyPath), definitions);
+        QCOMPARE(PaperStore::read(path), saved);
+        QCOMPARE(PaperStore::read(path + ".before-automatic"), old);
+    }
+    // Simulate a stop between saving definitions and publishing the paper.
+    QVERIFY(PaperStore::write(path, old));
+    GalleryLibrary recovered(prefs.path());
+    QVERIFY(recovered.restore());
+    QCOMPARE(PaperStore::read(vocabularyPath), definitions);
+    QCOMPARE(recovered.publishedPaper("sample-matrix").value("techniques"), saved.value("techniques"));
+    QCOMPARE(PaperStore::read(path + ".before-automatic"), old);
+    auto tags = recovered.technique(0).value("tags").toObject();
+    tags.insert("actionTarget", QJsonArray{"identify-dependencies"});
+    QVERIFY(recovered.update(0, {{"tags", tags}}));
+    QVERIFY(recovered.restore());
+    QCOMPARE(recovered.technique(0).value("tags").toObject(), tags);
+}
+
+void StarterChecks::lightDropdowns()
+{
+    const auto original = QApplication::palette();
+    const auto cleanup = qScopeGuard([original] { QApplication::setPalette(original); });
+    auto dark = original;
+    for (auto role : {QPalette::Base, QPalette::Window, QPalette::Button})
+        dark.setColor(role, Qt::black);
+    dark.setColor(QPalette::Text, Qt::white);
+    QApplication::setPalette(dark);
+    QWidget parent;
+    parent.setStyleSheet(GalleryStyle::sheet());
+    parent.resize(320, 160);
+    parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&parent));
+    for (const bool editable : {false, true}) {
+        QComboBox box(&parent);
+        box.setEditable(editable);
+        if (!editable)
+            box.setObjectName("rowCategory");
+        box.addItems({"Action-Target Pair", "Domain", "Source"});
+        box.setGeometry(10, 8, 280, 36);
+        box.show();
+        box.showPopup();
+        auto *view = box.view();
+        QTRY_VERIFY(view->isVisible());
+        const auto palette = view->palette();
+        QCOMPARE(palette.color(QPalette::Base), QColor(Qt::white));
+        QVERIFY(palette.color(QPalette::Text).lightness() < 100);
+        QVERIFY(palette.color(QPalette::Highlight).lightness() > 190);
+        QVERIFY(palette.color(QPalette::HighlightedText).lightness() < 100);
+        const auto picture = view->viewport()->grab().toImage();
+        const auto rect = view->visualRect(box.model()->index(2, 0));
+        const auto pixel = QPoint(rect.right() - 12, rect.center().y()) * picture.devicePixelRatio();
+        QCOMPARE(picture.pixelColor(pixel), QColor(Qt::white));
+        box.hidePopup();
+    }
+    QMenu menu(&parent);
+    menu.addAction("Import PDFs");
+    menu.addAction("Import Folder");
+    menu.popup(parent.mapToGlobal(QPoint(12, 12)));
+    QTRY_VERIFY(menu.isVisible());
+    QCOMPARE(menu.palette().color(QPalette::Window), QColor(Qt::white));
+    QVERIFY(menu.palette().color(QPalette::WindowText).lightness() < 100);
+}
+
 void StarterChecks::checkContract()
 {
     const auto definitions = PaperStore::read(":/gallery/vocabulary.json");
@@ -301,6 +458,12 @@ void StarterChecks::extractPaper()
         figures.replace(i, figure);
     }
     example.insert("figures", figures);
+    auto metadata = example.value("paper").toObject();
+    metadata.insert("title", "Two panels over time");
+    example.insert("paper", metadata);
+    example.insert("proposals", QJsonArray{QJsonObject{{"techniqueId", "t1"}, {"category", "actionTarget"},
+                    {"label", "compare durations"}, {"page", 3}, {"reason", "Compare the two intervals."}}});
+    example.insert("reviewIssues", QJsonArray{QJsonObject{{"page", 3}, {"reason", "Small legend."}}});
     CodexSettings cli;
     cli.path = temp.filePath("test cli");
     const auto simulate = [&cli, &example](QByteArray end) {
@@ -377,12 +540,39 @@ void StarterChecks::extractPaper()
         QVERIFY(QFileInfo::exists(store.job(id) + "/reply.json"));
         QVERIFY(published.isEmpty());
         QVERIFY(QDir().rename(blocked, library + "/papers"));
+        const auto extra = temp.filePath("Next.pdf");
+        QVERIFY(QFile::copy(source, extra));
+        QFile next(extra);
+        QVERIFY(next.open(QIODevice::Append));
+        QVERIFY(next.write("\n% Next paper\n") > 0);
+        next.close();
+        QString nextId;
+        bool duplicate = false;
+        QVERIFY(store.enqueue(extra, nextId, duplicate).isEmpty());
+        QVERIFY(!duplicate);
+        const auto vocabPath = library + "/vocabulary.json";
+        auto expanded = PaperStore::read(vocabPath);
+        auto earlier = example;
+        earlier.insert("proposals", QJsonArray{QJsonObject{{"techniqueId", "t1"}, {"category", "marks"},
+                      {"label", "Arrows"}, {"page", 3}, {"reason", "Show direction."}}});
+        VocabularyGrowth::apply(expanded, earlier);
+        QCOMPARE(expanded.value("revision").toInt(), 2);
+        QVERIFY(PaperStore::write(vocabPath, expanded));
         cli.path = temp.filePath("missing-cli");
         queue.startImport(library, cli, {}, {id}, false);
         QVERIFY(run());
         QCOMPARE(published.size(), 1);
         QVERIFY(gallery.appendPublished(id));
         QCOMPARE(gallery.count(), 2);
+        const auto saved = gallery.publishedPaper(id);
+        QCOMPARE(saved.value("vocabularyRevision").toInt(), 1);
+        QCOMPARE(saved.value("resolvedVocabularyRevision").toInt(), 3);
+        QCOMPARE(saved.value("promptRevision").toInt(), 2);
+        QCOMPARE(saved.value("status").toString(), "Complete");
+        QCOMPARE(saved.value("reviewIssues").toArray().size(), 1);
+        QVERIFY(saved.value("proposals").toArray().isEmpty());
+        QCOMPARE(gallery.vocabulary().terms("actionTarget").value("compare-durations").toString(), "Compare Durations");
+        QVERIFY(gallery.matches(1, "Compare Durations"));
         QVERIFY(gallery.update(1, {{"why", "Corrected after extraction"}}));
         const auto images = gallery.figures(1);
         for (int i = 0; i < 2; ++i) {
@@ -394,6 +584,18 @@ void StarterChecks::extractPaper()
         queue.startImport(library, cli, {source});
         QVERIFY(run());
         QCOMPARE(published.size(), 1);
+        cli.path = temp.filePath("test cli");
+        example.insert("vocabularyRevision", 3);
+        QVERIFY(simulate(complete));
+        queue.startImport(library, cli, {}, {nextId});
+        QVERIFY(run());
+        QCOMPARE(published.size(), 2);
+        QVERIFY(read(cli.path + ".input").contains("compare-durations"));
+        QVERIFY(gallery.appendPublished(nextId));
+        QCOMPARE(gallery.publishedPaper(nextId).value("vocabularyRevision").toInt(), 3);
+        QCOMPARE(PaperStore::read(vocabPath).value("revision").toInt(), 3);
+        example.insert("vocabularyRevision", 1);
+        QVERIFY(simulate(complete));
     }
     {
         const auto dropped = temp.filePath("drop-library");
@@ -444,8 +646,11 @@ void StarterChecks::extractPaper()
     }
     GalleryLibrary reopened(settings);
     QVERIFY2(reopened.restore(), qPrintable(reopened.error()));
-    QCOMPARE(reopened.count(), 2);
-    const int row = reopened.sourcePdf(0).isEmpty() ? 1 : 0;
+    QCOMPARE(reopened.count(), 3);
+    int row = 0;
+    while (row < reopened.count() && reopened.paperId(row) != published.first().at(1).toString())
+        ++row;
+    QVERIFY(row < reopened.count());
     QVERIFY(reopened.matches(row, "Corrected after extraction"));
     QWidget parent;
     PdfViewer::showPage(&parent, reopened.sourcePdf(row), reopened.figures(row).last().value("page").toInt());

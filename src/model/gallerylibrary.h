@@ -89,6 +89,7 @@ private:
     QString m_root;
     QString m_error;
     std::unique_ptr<QLockFile> m_lock;
+    QJsonObject m_definitions;
     Vocabulary m_vocabulary;
     QList<QJsonObject> m_documents;
     QList<QPair<int, int>> m_rows;

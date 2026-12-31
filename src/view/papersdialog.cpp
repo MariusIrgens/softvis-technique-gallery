@@ -13,7 +13,7 @@
 
 /*!
     \class PapersDialog
-    \brief Shows completed papers, zero results, review issues and pending imports.
+    \brief Shows completed papers, zero results, extraction notes and pending imports.
 
     A saved reply allows the researcher to retry publication locally.
 */
@@ -145,20 +145,16 @@ void PapersDialog::describe()
         if (!record.value(key).toString().isEmpty())
             details << record.value(key).toString();
     }
-    for (const auto &key : {"reviewIssues", "proposals"}) {
-        for (const auto &item : record.value(key).toArray()) {
-            const auto issue = item.toObject();
-            QString line;
-            if (issue.value("page").isDouble())
-                line += tr("Page %1 · ").arg(issue.value("page").toInt());
-            if (issue.contains("label"))
-                line += issue.value("label").toString() + " — ";
-            details << line + issue.value("reason").toString();
-        }
+    for (const auto &item : record.value("reviewIssues").toArray()) {
+        const auto issue = item.toObject();
+        QString line;
+        if (issue.value("page").isDouble())
+            line += tr("Page %1 · ").arg(issue.value("page").toInt());
+        details << line + issue.value("reason").toString();
     }
     if (m_records.isEmpty())
         details << tr("Import a PDF to get started.");
     if (details.isEmpty())
-        details << tr("No review issues for this paper.");
+        details << tr("No extraction notes.");
     m_detail->setText(details.join("\n\n"));
 }

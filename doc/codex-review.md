@@ -89,16 +89,15 @@ Venue and year are string IDs. Mixed libraries omit the sample unless
 
    > Use technique_gallery. Call gallery_status and gallery_connect.
    > Show me the code and wait for me to approve in the gallery.
-   > Then check status and get_context. Use get_paper to list the cards,
-   > review issues and vocabulary proposals separately. Let's check one
-   > issue at a time against the saved evidence, starting with Figure 9.
+   > Then check status and get_context. Use get_paper to list the cards.
+   > Explain the automatic tags and check Figure 9 against the saved page.
    > Use only the gallery tools to read this paper.
 
 3. Match the six digits in the chat and gallery. Choose **Allow** within
    two minutes, then tell the chat “Approved, continue.” Decline an
    unexpected request. Declining or timing out closes the offer.
-4. The saved extraction used for development has **four techniques, five
-   review issues and three vocabulary proposals**. Ask for the Hasse card
+4. The development example has **four techniques**. Extraction notes and
+   automatic decisions vary by import. Ask for the Hasse card
    (`hasse`), its saved crop (`f9`) and the lower left of PDF page 9.
    The region `[0.065, 0.68, 0.44, 0.25]` includes both the drawing and
    printed caption. The drawing labels three processes p₀ through p₂.
@@ -123,7 +122,7 @@ sent. Filesystem and Computer Use permissions are independent of MCP.
 | `gallery_status` | Connection state and next step. Once approved, returns the scope, capabilities and `scopeId`. Paper mode also returns `paperId` and `recordRevision`. |
 | `gallery_connect` | A short-lived code for the requesting helper. Approval happens only in the gallery. |
 | `get_context` | Public selection, filters and selection revision. Paper mode also reports the selected figure and open PDF page. |
-| `get_paper` | Publication metadata, active cards, review issues and vocabulary proposals with separate counts. |
+| `get_paper` | Publication metadata, active cards, extraction notes and automatic vocabulary decisions with separate counts. |
 | `get_technique` | What, Why, How, eleven tag groups with term IDs and labels, ordered figures, cover, source references and component links. |
 | `get_evidence` | One saved figure or one PDF page as text, an image or both. |
 | `get_tag_overview` | Frequencies by category, optionally restricted to one `category`. Each term includes matching technique and paper counts. The two available counts ignore its own category to show alternatives. |
@@ -133,7 +132,7 @@ sent. Filesystem and Computer Use permissions are independent of MCP.
 The first three take no arguments. The three tag tools require the current
 `scopeId` in library mode. The three single-paper tools require the current
 `scopeId` and `paperId`. Include the optional `recordRevision` to reject a
-read after a local edit. Issue and proposal handles apply to one revision
+read after a local edit. Note and decision handles apply to one revision
 only. `get_technique` also requires `techniqueId`. `get_evidence` takes exactly
 one `figureId` or one-based `page`, with optional `format` of `text`, `image`
 or `both` (default). Figure text is the saved caption. A PDF `region` is
@@ -209,8 +208,11 @@ Preserve atomic writes, previous versions and edit history. Test rejection,
 duplicate requests and changes made during a review.
 
 Add stable persisted issue IDs before saving decisions. Keep the original
-observation, decision, rationale, evidence and timestamp. Vocabulary
-approval needs a separate workflow because a term can affect other papers.
+observation, decision, rationale, evidence and timestamp. This optional
+chat workflow is separate from [automatic vocabulary growth](technique-gallery.md#automatic-vocabulary).
+The app resolves extraction proposals locally. The read-only chat can
+inspect `vocabularyDecisions` when present and see the current labels
+on each card. The legacy `proposals` array is empty after resolution.
 
 The cross-paper tag search planned for Stage 2.5d shipped with
 [Stage 3](technique-gallery.md#try-stage-3). Related techniques and

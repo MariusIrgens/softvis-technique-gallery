@@ -29,6 +29,7 @@ To run just one check, pass its method name to the executable.
 ```sh
 ./build/checks/app/starter-checks browseSample
 ./build/checks/app/starter-checks validateTags
+./build/checks/app/starter-checks automaticVocabulary lightDropdowns
 ./build/checks/app/starter-checks exploreTags browseTags
 ./build/checks/app/starter-checks portableLibrary
 ./build/checks/app/starter-checks checkContract
@@ -43,6 +44,11 @@ The gallery checks use temporary preferences and libraries.
   verify the saved changes. [Manual walkthrough](technique-gallery.md#try-stage-1)
 - `validateTags` checks required categories, invalid and legacy terms,
   exclusive **None** values and invalid cover IDs.
+- `automaticVocabulary` checks category-specific labels, equivalent terms,
+  protected edits, evidence, backups, conflicting writes, interrupted
+  updates and repeated opens of a temporary library.
+- `lightDropdowns` applies a dark palette, opens fixed and editable selectors
+  and an action menu, and checks the popup colors and rendered background.
 - `exploreTags` checks a PDF-free library, sample visibility, hidden cards,
   multiple tags, same-card intersections, exclusions, unknown versus None,
   venue and year, distinct papers, pagination and an edit after publication.
@@ -56,7 +62,8 @@ The gallery checks use temporary preferences and libraries.
   fields, revision-specific handles and evidence request validation.
 - `extractPaper` uses a temporary simulated CLI and a four-page vector PDF.
   It checks page order, privacy, deduplication, cancellation, incomplete
-  turns, offline save retries, dropped-file consent, both panel colors,
+  turns, offline save retries across vocabulary revisions, new terms in
+  the next queued request, dropped-file consent, both panel colors,
   a saved correction and navigation to the selected page.
 
 The PDF check creates a temporary two-page document, reads its title
@@ -99,7 +106,8 @@ The automated tests never call a live model. Follow the
 [Stage 2 walkthrough](technique-gallery.md#try-stage-2) separately with
 an approved paper and a disposable library. Verify the image connection
 test first. Compare vector line work and panel boundaries to the original
-pages and read every review issue. Check that the packaged app can read
+pages and check that extraction notes and automatic tags are saved.
+Check that the packaged app can read
 the development build's edits and that adding a note in the package makes
 it visible after a development restart. Keep actual papers, replies and
 CLI preferences out of the repository.

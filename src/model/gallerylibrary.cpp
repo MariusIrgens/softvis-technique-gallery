@@ -1,4 +1,6 @@
 #include "gallerylibrary.h"
+#include "paperstore.h"
+#include "vocabularygrowth.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -145,11 +147,29 @@ bool GalleryLibrary::open(const QString &folder, bool create)
     }
     if (!QDir().mkpath(m_settings))
         return fail(QStringLiteral("Cannot save preferences in %1").arg(m_settings));
+
+    // Finish validation before touching any existing record. Save definitions first
+    // so an interrupted upgrade can resume without leaving dangling tag IDs.
+    const auto originals = documents;
+    auto expanded = definitions;
+    for (auto &doc : documents)
+        VocabularyGrowth::apply(expanded, doc);
+    if (expanded != definitions && (!VocabularyGrowth::compatible(definitions, expanded)
+            || !vocabulary.load(expanded)
+            || !PaperStore::saveAutomatic(root + "/vocabulary.json", definitions, expanded)))
+        return fail(QStringLiteral("Cannot save the expanded vocabulary in %1").arg(root));
+    for (int i = 0; i < documents.size(); ++i) {
+        if (originals.at(i) != documents.at(i)
+                && !PaperStore::saveAutomatic(papers.filePath(ids.at(i) + "/paper.json"),
+                                              originals.at(i), documents.at(i)))
+            return fail(QStringLiteral("Cannot save automatic tags for %1. Reopen the library to retry.").arg(ids.at(i)));
+    }
     if (!write(m_settings + "/library-location.json", {{"folder", root}}))
         return false;
     if (lock)
         m_lock = std::move(lock);
     m_root = root;
+    m_definitions = expanded;
     m_vocabulary = vocabulary;
     m_documents = documents;
     m_rows = rows;
@@ -242,9 +262,15 @@ bool GalleryLibrary::appendPublished(const QString &id)
         if (existing.value("paperId") == id)
             return true;
     }
+    const auto definitions = read(m_root + "/vocabulary.json");
+    Vocabulary vocabulary;
+    if (!VocabularyGrowth::compatible(m_definitions, definitions) || !vocabulary.load(definitions))
+        return fail(QStringLiteral("The library vocabulary changed unexpectedly. Reopen the library."));
     const auto doc = read(m_root + "/papers/" + id + "/paper.json");
-    if (doc.isEmpty() || !validatePaper(m_root, id, doc, m_vocabulary))
+    if (doc.isEmpty() || !validatePaper(m_root, id, doc, vocabulary))
         return false;
+    m_definitions = definitions;
+    m_vocabulary = vocabulary;
     const auto entries = doc.value("techniques").toArray();
     for (int i = 0; i < entries.size(); ++i) {
         if (!entries.at(i).toObject().value("removed").toBool())

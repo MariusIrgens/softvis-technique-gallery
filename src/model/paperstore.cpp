@@ -1,5 +1,6 @@
 #include "paperstore.h"
 #include "extractioncontract.h"
+#include "vocabularygrowth.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -38,6 +39,18 @@ bool PaperStore::write(const QString &path, const QJsonObject &record)
     return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
 }
 
+bool PaperStore::saveAutomatic(const QString &path, const QJsonObject &before, const QJsonObject &after)
+{
+    if (QFileInfo(path).isSymLink() || read(path) != before)
+        return false;
+    if (before == after)
+        return true;
+    const auto backup = path + ".before-automatic";
+    if (QFileInfo(backup).isSymLink() || (QFileInfo::exists(backup) ? read(backup).isEmpty() : !write(backup, before)))
+        return false;
+    return read(path) == before && write(path, after);
+}
+
 QString PaperStore::job(const QString &id) const
 {
     static const QRegularExpression key("\\A[0-9a-f]{64}\\z");
@@ -65,6 +78,8 @@ QList<QJsonObject> PaperStore::records() const
             auto record = read(dir + (pending ? "/job.json" : "/paper.json"));
             if (record.isEmpty())
                 continue;
+            if (record.value("status") == "Needs review")
+                record.insert("status", pending ? "Failed" : "Complete");
             record.insert("pending", pending);
             record.insert("paperId", id);
             record.insert("hasReply", pending && QFileInfo::exists(dir + "/reply.json"));
@@ -129,9 +144,10 @@ QString PaperStore::publish(const QString &id, QPdfDocument &pdf, QJsonObject re
 {
     const auto dir = job(id);
     const QString papers = m_root + "/papers";
+    const auto definitions = read(m_root + "/vocabulary.json");
     if (!intact(id) || QFileInfo(papers).isSymLink()
-            || read(dir + "/vocabulary.json") != read(m_root + "/vocabulary.json"))
-        return "The PDF or vocabulary changed. Review the saved job before retrying.";
+            || !VocabularyGrowth::compatible(read(dir + "/vocabulary.json"), definitions))
+        return "The stored PDF or vocabulary changed unexpectedly. Reopen the library before retrying.";
     QTemporaryDir draft(papers + "/.publishing-XXXXXX");
     if (!draft.isValid() || !QDir(draft.path()).mkdir("images")
             || !QFile::copy(dir + "/paper.pdf", draft.filePath("paper.pdf")))
@@ -167,27 +183,31 @@ QString PaperStore::publish(const QString &id, QPdfDocument &pdf, QJsonObject re
     record.insert("figures", figures);
     record.insert("paperId", id);
     record.insert("sha256", id);
-    record.insert("promptRevision", 1);
+    const auto jobInfo = read(dir + "/job.json");
+    record.insert("promptRevision", jobInfo.value("promptRevision").toInt(1));
     record.insert("extractedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
-    const auto name = read(dir + "/job.json").value("name");
-    record.insert("name", name);
+    record.insert("name", jobInfo.value("name"));
     const auto title = record.value("paper").toObject().value("title").toString().simplified();
     auto issues = record.value("reviewIssues").toArray();
     if (!title.isEmpty()) {
         for (const auto &existing : records()) {
             if (existing.value("paper").toObject().value("title").toString().simplified()
                         .compare(title, Qt::CaseInsensitive) == 0) {
-                issues.append(QJsonObject{{"reason", "Another PDF has the same title. Compare the two papers."},
+                issues.append(QJsonObject{{"reason", "Another PDF has the same title."},
                                           {"page", QJsonValue::Null}});
                 break;
             }
         }
     }
     record.insert("reviewIssues", issues);
-    record.insert("status", issues.isEmpty() && record.value("proposals").toArray().isEmpty()
-                  ? "Complete" : "Needs review");
-    if (!write(draft.filePath("paper.json"), record) || QThread::currentThread()->isInterruptionRequested()
-            || !QDir().rename(draft.path(), papers + "/" + id))
+    record.insert("status", "Complete");
+    auto expanded = definitions;
+    VocabularyGrowth::apply(expanded, record);
+    if (!write(draft.filePath("paper.json"), record) || QThread::currentThread()->isInterruptionRequested())
+        return "Could not stage the paper. Retry saving the completed analysis.";
+    if (!saveAutomatic(m_root + "/vocabulary.json", definitions, expanded))
+        return "Could not save the vocabulary. Check the library and retry saving.";
+    if (!QDir().rename(draft.path(), papers + "/" + id))
         return "Could not publish the paper. Retry saving the completed analysis.";
     draft.setAutoRemove(false);
     pdf.close();

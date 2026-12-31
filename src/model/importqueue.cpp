@@ -3,6 +3,7 @@
 #include "extractioncontract.h"
 #include "paperstore.h"
 #include "vocabulary.h"
+#include "vocabularygrowth.h"
 
 #include <QDir>
 #include <QJsonArray>
@@ -94,7 +95,7 @@ void ImportQueue::run()
     }
     const PaperStore store(m_root);
     QStringList ids = m_retry;
-    int skipped = 0, failed = 0, saved = 0, reviewCount = 0;
+    int skipped = 0, failed = 0, saved = 0;
     QString firstError;
     const auto files = collect();
     for (int i = 0; i < files.size() && !isInterruptionRequested(); ++i) {
@@ -121,20 +122,19 @@ void ImportQueue::run()
         auto job = PaperStore::read(path);
         if (job.isEmpty())
             continue;
-        bool review = false;
         QString error;
         if (!isInterruptionRequested()) {
             emit progress(tr("Paper %1 of %2 · %3").arg(i + 1).arg(ids.size()).arg(job.value("name").toString()));
             job.insert("status", "Running");
+            if (m_allowRequest && !QFileInfo::exists(dir + "/reply.json") && !m_unsaved.contains(dir))
+                job.insert("promptRevision", 2);
             job.remove("message");
             if (!PaperStore::write(path, job))
                 error = tr("Unable to save job progress. Check the library.");
             else
-                error = process(store, id, review);
+                error = process(store, id);
             if (error.isEmpty()) {
                 ++saved;
-                if (review)
-                    ++reviewCount;
                 emit published(m_root, id);
                 continue;
             }
@@ -142,14 +142,11 @@ void ImportQueue::run()
         if (isInterruptionRequested()) {
             job.insert("status", m_cancel ? "Cancelled" : "Paused");
         } else {
-            job.insert("status", review ? "Needs review" : "Failed");
+            job.insert("status", "Failed");
             job.insert("message", error);
             if (firstError.isEmpty())
                 firstError = job.value("name").toString() + " — " + error;
-            if (review)
-                ++reviewCount;
-            else
-                ++failed;
+            ++failed;
         }
         PaperStore::write(path, job);
     }
@@ -162,24 +159,21 @@ void ImportQueue::run()
         summary << tr("%1 already stored").arg(skipped);
     if (failed)
         summary << tr("%1 failed").arg(failed);
-    if (reviewCount)
-        summary << tr("%1 need review").arg(reviewCount);
     if (summary.isEmpty())
         summary << tr("No PDFs found outside this library");
     emit result(!failed && firstError.isEmpty() && !isInterruptionRequested(),
                 summary.join(" · ") + (firstError.isEmpty() ? QString() : "\n" + firstError));
 }
 
-QString ImportQueue::process(const PaperStore &store, const QString &id, bool &review)
+QString ImportQueue::process(const PaperStore &store, const QString &id)
 {
     const auto dir = store.job(id);
     if (!store.intact(id))
         return tr("Stored copy is missing or changed. Check the job folder.");
-    const auto vocabulary = PaperStore::read(dir + "/vocabulary.json");
-    const int revision = vocabulary.value("revision").toInt();
-    Vocabulary terms;
-    if (!terms.load(vocabulary) || vocabulary != PaperStore::read(m_root + "/vocabulary.json"))
-        return tr("The queued vocabulary is missing or has changed.");
+    auto vocabulary = PaperStore::read(dir + "/vocabulary.json");
+    const auto active = PaperStore::read(m_root + "/vocabulary.json");
+    if (!VocabularyGrowth::compatible(vocabulary, active))
+        return tr("The queued vocabulary is missing or incompatible with the library.");
     QPdfDocument pdf;
     const auto status = pdf.load(dir + "/paper.pdf");
     if (status == QPdfDocument::Error::IncorrectPassword || status == QPdfDocument::Error::UnsupportedSecurityScheme)
@@ -190,9 +184,21 @@ QString ImportQueue::process(const PaperStore &store, const QString &id, bool &r
     const auto path = dir + "/reply.json";
     const bool cached = QFileInfo::exists(path);
     auto reply = cached ? PaperStore::read(path) : m_unsaved.value(dir);
-    if (!cached && reply.isEmpty()) {
-        if (!m_allowRequest)
-            return tr("Saved analysis is missing. Choose Retry extraction to send a new request.");
+    const bool fresh = !cached && reply.isEmpty();
+    if (fresh && !m_allowRequest)
+        return tr("Saved analysis is missing. Choose Retry extraction to send a new request.");
+    // Validate saved replies against their original inputs. Only a new request
+    // can use terms learned from the preceding papers in this batch.
+    if (fresh && vocabulary != active) {
+        if (!PaperStore::write(dir + "/vocabulary.json", active))
+            return tr("Could not update the queued vocabulary.");
+        vocabulary = active;
+    }
+    Vocabulary terms;
+    if (!terms.load(vocabulary))
+        return tr("Invalid vocabulary.");
+    const int revision = vocabulary.value("revision").toInt();
+    if (fresh) {
         const auto error = analyze(pdf, terms, revision, reply);
         if (!error.isEmpty())
             return error;
@@ -200,18 +206,14 @@ QString ImportQueue::process(const PaperStore &store, const QString &id, bool &r
     if (isInterruptionRequested())
         return tr("Interrupted.");
     const auto invalid = ExtractionContract::validate(reply, pdf.pageCount(), revision, terms);
-    if (!invalid.isEmpty()) {
-        review = true;
+    if (!invalid.isEmpty())
         return invalid;
-    }
     for (const auto &figure : reply.value("figures").toArray()) {
         const auto data = figure.toObject();
         const auto rect = ExtractionContract::region(data.value("region"));
         const auto size = pdf.pagePointSize(data.value("page").toInt() - 1).scaled(3600, 3600, Qt::KeepAspectRatio);
-        if (rect.width() * size.width() < 32 || rect.height() * size.height() < 32) {
-            review = true;
+        if (rect.width() * size.width() < 32 || rect.height() * size.height() < 32)
             return tr("The proposed crop for %1 is too small. Retry extraction.").arg(data.value("label").toString());
-        }
     }
     if (!cached && !PaperStore::write(path, reply)) {
         m_unsaved.insert(dir, reply);
@@ -219,10 +221,7 @@ QString ImportQueue::process(const PaperStore &store, const QString &id, bool &r
     }
     m_unsaved.remove(dir);
     emit progress(tr("Saving figures from the PDF…"));
-    const auto error = store.publish(id, pdf, reply);
-    review = error.isEmpty() && (!reply.value("reviewIssues").toArray().isEmpty()
-                                 || !reply.value("proposals").toArray().isEmpty());
-    return error;
+    return store.publish(id, pdf, reply);
 }
 
 QString ImportQueue::analyze(QPdfDocument &pdf, const Vocabulary &terms, int revision, QJsonObject &reply)

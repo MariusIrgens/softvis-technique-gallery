@@ -17,6 +17,9 @@ public:
     /*! Atomically replaces a job or staging record. */
     static bool write(const QString &path, const QJsonObject &record);
 
+    /*! Preserves the original JSON before an automatic update and rejects conflicting edits. */
+    static bool saveAutomatic(const QString &path, const QJsonObject &before, const QJsonObject &after);
+
     /*! Returns a contained job directory for a content digest. */
     QString job(const QString &id) const;
 

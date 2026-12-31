@@ -31,6 +31,13 @@ QString GalleryStyle::sheet()
     QTableWidget#tagMatrix { background: white; gridline-color: #e1ebef; selection-background-color: #086e68; }
     QTableWidget#tagMatrix QHeaderView::section { background: #edf3f6; font-weight: 550; padding: 9px;
                                                border: 1px solid white; font-size: 13px; }
+    QComboBox { combobox-popup: 0; background-color: white; color: #172c40; }
+    QComboBox QAbstractItemView {
+        background-color: white; alternate-background-color: white; color: #172c40;
+        selection-background-color: #d7f1ec; selection-color: #103f3b; border: 1px solid #cddbe3; }
+    QComboBox QAbstractItemView::item { background-color: white; color: #172c40; padding: 4px 8px; }
+    QComboBox QAbstractItemView::item:selected, QComboBox QAbstractItemView::item:hover {
+        background-color: #d7f1ec; color: #103f3b; }
     QComboBox#countBy, QComboBox#rowCategory, QComboBox#columnCategory {
         background: white; border: 1px solid #cddbe3; padding: 6px 20px 6px 8px; border-radius: 6px; }
     QScrollArea#activeFilters, QScrollArea#activeFilters > QWidget { background: transparent; }
@@ -75,9 +82,10 @@ QString GalleryStyle::sheet()
     QPushButton#thumb:checked { border-color: #04877d; background: #ddf3ee; }
     QPushButton#location { padding: 8px 12px; }
     QPushButton#location::menu-indicator { width: 0px; height: 0px; }
-    QMenu { background: white; border: 1px solid #dbe3ea; padding: 4px; }
-    QMenu::item { padding: 6px 18px; }
-    QMenu::item:selected { color: white; background: #08756e; }
+    QMenu { background-color: white; color: #172c40; border: 1px solid #dbe3ea; padding: 4px; }
+    QMenu::item { color: #172c40; background-color: white; padding: 6px 18px; }
+    QMenu::item:selected { color: #103f3b; background-color: #d7f1ec; }
+    QMenu::item:disabled { color: #708290; }
     QMenuBar { background: white; }
     QMenuBar::item:selected { background: #e2f5ed; }
     QLineEdit, QPlainTextEdit, QListWidget { background: #fff; color: #172c40;

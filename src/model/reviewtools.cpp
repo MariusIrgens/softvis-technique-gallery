@@ -29,7 +29,7 @@ QJsonArray ReviewTools::definitions()
                            "user and wait for approval in the gallery. Then call gallery_status.");
     add("get_context", "Read the current selection. In library_tags mode use filter.include, filter.exclude "
                        "and filter.includeSample for matching tag queries. Private search text is omitted.");
-    add("get_paper", "List the shared paper's metadata, cards, review issues and vocabulary proposals separately. "
+    add("get_paper", "List the shared paper's metadata, cards, extraction notes and automatic vocabulary decisions. "
                      "Use scopeId and paperId from gallery_status. Optional recordRevision guards against edits.",
         scope, keys);
     auto technique = scope;

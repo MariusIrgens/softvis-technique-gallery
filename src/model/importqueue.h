@@ -44,7 +44,7 @@ private:
     QStringList collect() const;
 
     /*! Runs one recoverable job using a previously completed reply when available. */
-    QString process(const PaperStore &store, const QString &id, bool &review);
+    QString process(const PaperStore &store, const QString &id);
 
     /*! Pairs full page images and page text for one whole-paper request. */
     QString analyze(QPdfDocument &pdf, const Vocabulary &terms, int revision, QJsonObject &reply);

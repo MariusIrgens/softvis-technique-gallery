@@ -13,6 +13,12 @@ private slots:
     /*! Checks term validation and that invalid edits leave the paper intact. */
     void validateTags();
 
+    /*! Checks automatic assignments, protected edits, backups and repeat opens. */
+    void automaticVocabulary();
+
+    /*! Checks popup colors for both editable and fixed selectors on a dark palette. */
+    void lightDropdowns();
+
     /*! Reopens a moved library and checks locking and failed switches. */
     void portableLibrary();
 

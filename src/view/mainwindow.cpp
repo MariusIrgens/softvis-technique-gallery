@@ -160,7 +160,7 @@ void MainWindow::showLibrary()
     setProgress({});
     for (const auto &record : PaperStore(m_library.folder()).records()) {
         if (record.value("pending").toBool()) {
-            setProgress(tr("Unfinished imports · Open Papers to review or resume"));
+            setProgress(tr("Unfinished imports · Open Papers to retry or resume"));
             break;
         }
     }

@@ -55,10 +55,16 @@ QJsonObject PaperReview::summary(const QString &revision) const
     }
     result.insert("techniques", cards);
     QJsonObject counts{{"techniques", cards.size()}};
-    for (const QString key : {"reviewIssues", "proposals"}) {
+    for (const QString key : {"reviewIssues", "proposals", "vocabularyDecisions"}) {
+        if (key == "vocabularyDecisions" && !m_record.contains(key))
+            continue;
         QJsonArray entries;
         for (const auto &value : m_record.value(key).toArray()) {
             auto item = fields(value.toObject(), {"page", "reason", "techniqueId", "category", "label"});
+            if (key == "vocabularyDecisions") {
+                item.insert("termId", value.toObject().value("termId").toString());
+                item.insert("outcome", value.toObject().value("outcome").toString());
+            }
             item.insert("handle", QString("%1-%2-%3").arg(revision, key).arg(entries.size() + 1));
             entries.append(item);
         }
