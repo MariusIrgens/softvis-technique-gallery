@@ -1,7 +1,7 @@
 # Qt Setup and Modules
 
-The starter uses Qt Widgets for its interface and 2D canvas. Qt Core and
-Qt GUI provide the underlying data and drawing APIs. Building the starter
+Technique Gallery uses Qt Widgets for its interface and figure viewer.
+Qt Core and Qt GUI provide the data and drawing APIs. Building the app
 requires a Qt 6 development installation, a C++17 compiler, and Make.
 
 ## Choose a Qt 6 kit
@@ -16,16 +16,17 @@ qmake6 -query QT_VERSION
 qmake6 -query QT_INSTALL_PREFIX
 ```
 
-- **Qt Online Installer.** Select a Qt 6 desktop kit for your OS and CPU.
+- **Qt Online Installer.** Select a Qt 6 desktop kit for your OS and CPU
+  and the matching [Qt PDF extension](https://wiki.qt.io/QtPDF_Build_Instructions).
   Use Qt Maintenance Tool to add modules to that version later.
   [Install Qt](https://doc.qt.io/qt-6/get-and-install-qt.html)
 - **Arch Linux and Omarchy.** Install the development packages for the
-  starter with `sudo pacman -S --needed base-devel qt6-base`. Use `qmake6`
-  from `PATH`. [Arch Qt 6 package](https://archlinux.org/packages/extra/x86_64/qt6-base/)
+  project with `sudo pacman -S --needed base-devel qt6-base qt6-webengine`.
+  Use `qmake6` from `PATH`. [Arch Qt PDF files](https://archlinux.org/packages/extra/x86_64/qt6-webengine/files/)
 - **Apple Silicon macOS.** Set up Xcode and use a native arm64 terminal.
-  For Homebrew Qt, use `brew install qtbase` and use qmake at
+  For Homebrew Qt, use `brew install qtbase qtwebengine` and use qmake at
   `$(brew --prefix qtbase)/bin/qmake`.
-  [Qt macOS requirements](https://doc.qt.io/qt-6/macos.html#supported-configurations) · [Homebrew Qt Base](https://formulae.brew.sh/formula/qtbase)
+  [Qt macOS requirements](https://doc.qt.io/qt-6/macos.html#supported-configurations) · [Homebrew Qt WebEngine](https://formulae.brew.sh/formula/qtwebengine)
 
 Choose the installed kit in **Settings → Build Tools…**. Use **Detect**
 to find an installation or **Browse…** to choose its `qmake` executable.
@@ -40,11 +41,14 @@ in the build log. Use that same qmake for terminal builds and tests.
 | Qt Core | `QJsonDocument`, `QFile`, `QSettings`, and signals and slots | `core` |
 | Qt GUI | 2D drawing with `QPainter` and image handling with `QImage` | `gui` |
 | Qt Widgets | Windows, controls, and interactive scenes with `QGraphicsView` | `widgets` |
+| Qt PDF | Extract text and render pages with `QPdfDocument` | `pdf` |
+| Qt PDF Widgets | Display a document and navigate to a figure in `QPdfView` | `pdfwidgets` |
 | Qt Network | HTTP requests and sockets | `network` |
 | Qt Multimedia | Sound effects, music, and video playback | `multimedia` |
 | Qt Test | Automated checks in the separate `tests/starter-checks.pro` target | `testlib` |
 
-qmake includes `core` and `gui` by default, and the starter adds `widgets`.
+qmake includes `core` and `gui` by default. The application and the
+[tests](tests.md) add `widgets`, `pdf` and `pdfwidgets`.
 Add modules to the target that uses them. [Qt module reference](https://doc.qt.io/qt-6/qtmodules.html) · [qmake module settings](https://doc.qt.io/qt-6/qmake-variable-reference.html#qt)
 
 ## Add a module to the selected kit

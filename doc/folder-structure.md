@@ -6,7 +6,7 @@ below. [Project Architecture](architecture.md)
 ```text
 <project>/
 ├── AGENTS.md             Project instructions for coding agents
-├── assets/               Application artwork such as icons, when added
+├── assets/               Qt resources, vocabulary and sample figures
 ├── doc/                  Markdown guides for developers and coding agents
 ├── lib/                  qmake helpers for app names and icons
 ├── secrets/              Local credentials and runtime configuration, ignored by Git
@@ -36,12 +36,16 @@ The template creates an empty `secrets/` directory and adds `/secrets/` to
 `.gitignore`. Keep local runtime values there and keep all paths in
 `src/` and `tests/` eligible for Git tracking.
 
-## Starter window
+## Gallery window
 
-The canvas opens blank. **Show example** draws three bars using values from
-`src/model/sampledata.cpp`. Click the button again to clear the canvas.
-The toolbar in `src/view/mainwindow.cpp` passes the values to the drawing
-code in `src/view/canvasview.cpp`.
+`src/view/mainwindow.cpp` opens the remembered library or the first-run
+sample through `src/model/gallerylibrary.cpp`. `GalleryView` displays one
+card per technique. Opening a card switches to `TechniqueDetail`, which
+uses `CanvasView` to show a figure and `TechniqueEditor` for edits.
+
+`assets/gallery.qrc` bundles the seed vocabulary, two sample figures and
+the extraction response in `tests/fixtures/`. Editable records live in the
+[selected library](technique-gallery.md#one-library-for-development-and-packaged-builds).
 
 ## Local builds
 

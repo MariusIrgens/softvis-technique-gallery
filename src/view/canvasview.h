@@ -1,22 +1,26 @@
 #pragma once
 
 #include <QGraphicsView>
-#include <QList>
 
 class CanvasView final : public QGraphicsView
 {
 public:
-    /*! Creates an empty graphics canvas. */
+    /*! Creates a pannable figure viewport. */
     explicit CanvasView(QWidget *parent = nullptr);
 
-    /*! Draws one bar per value and clears the canvas for an empty list. */
-    void setValues(const QList<int> &values);
+    /*! Fits an uncropped image in the viewport. */
+    void setImage(const QString &path);
+
+    /*! Changes magnification relative to the fitted figure. */
+    void zoom(int steps);
 
 protected:
-    /*! Fits the drawing to the resized viewport. */
+    /*! Keeps the current magnification when the window changes size. */
     void resizeEvent(QResizeEvent *event) override;
 
 private:
-    /*! Centers the drawing with padding around it. */
-    void fitDrawing();
+    /*! Fits the image while preserving its aspect ratio. */
+    void fitImage();
+
+    int m_steps = 0;
 };

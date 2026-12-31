@@ -5,6 +5,9 @@ Visual First. The same rules apply to developers and coding agents. A
 consistent folder, class, and method hierarchy lets Visual First show how
 the application is organized and how its parts depend on each other.
 
+See the [Technique Gallery design](technique-gallery.md) for this project's
+research workflow, classification rules and acceptance checks.
+
 ## Constraints
 
 1. **Object-oriented development.** Give each class a clear responsibility.
@@ -32,10 +35,11 @@ read model data and compute geometry for views to draw.
 
 ## Developing a change
 
-The starter's **Show example** action demonstrates the model/view
-connection. `MainWindow` reads `SampleData` and passes the values to
-`CanvasView` to draw. When you add or rename classes, update `SOURCES`
-and `HEADERS` in `starter.pro`. [Starter window](folder-structure.md#starter-window)
+`MainWindow` shares one `GalleryLibrary` between the gallery and detail
+views. Save edits through the library so it can validate them before
+writing the paper record. When adding or renaming classes, update
+`SOURCES` and `HEADERS` in `starter.pro` and the test project.
+[Gallery window](folder-structure.md#gallery-window)
 
 Compile the app from the Build tab or use the terminal commands in the
 build guide. [Build and Package](build.md)

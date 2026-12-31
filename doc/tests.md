@@ -10,7 +10,7 @@ scans. [Constraints](constraints.md)
 
 ## Run the checks
 
-The starter includes a Qt Test executable defined in
+The project includes a Qt Test executable defined in
 `tests/starter-checks.pro`. Use the same Qt 6 kit as the application and
 run this from the project root. [Build and Package](build.md)
 
@@ -24,12 +24,30 @@ mkdir -p build/checks
 )
 ```
 
-To run just one check, pass its method name to the executable. The
-starter includes `sampleValues` as a small model test.
+To run just one check, pass its method name to the executable.
 
 ```sh
-./build/checks/app/starter-checks sampleValues
+./build/checks/app/starter-checks browseSample
+./build/checks/app/starter-checks validateTags
+./build/checks/app/starter-checks portableLibrary
+./build/checks/app/starter-checks pdfProcessingAndNavigation
 ```
+
+The gallery checks use temporary preferences and libraries.
+
+- `browseSample` opens the single card, checks its summaries, sets a new
+  cover, edits tags and notes, then recreates the window and library to
+  verify the saved changes. [Manual walkthrough](technique-gallery.md#try-stage-1)
+- `validateTags` checks required categories, invalid and legacy terms,
+  exclusive **None** values and invalid cover IDs.
+- `portableLibrary` checks locking, folder moves, failed switches, previous
+  versions, invalid figure paths and protection against conflicting edits.
+
+The PDF check creates a temporary two-page document, reads its title
+and page text, renders a vector figure and checks the displayed colors
+before and after jumping to page two in `QPdfView`. It requires no papers
+or Codex account. To run the suite without a desktop session, use
+`QT_QPA_PLATFORM=offscreen ./build/checks/app/starter-checks`.
 
 ## Add a check
 
@@ -44,11 +62,8 @@ starter includes `sampleValues` as a small model test.
    again after the change. Report the commands run and their results when
    handing off the work.
 
-The supplied test uses `QTEST_GUILESS_MAIN` for model checks. For widget
-tests, add the `widgets` module to the test project, remove `QT -= gui`,
-and use `QTEST_MAIN` in the test source. When running widget checks without
-a desktop session, use `QT_QPA_PLATFORM=offscreen` if your Qt kit
-provides that platform plugin. [Qt Test](https://doc.qt.io/qt-6/qttest-index.html)
+The suite uses `QTEST_MAIN` for both model and widget checks.
+[Qt Test](https://doc.qt.io/qt-6/qttest-index.html)
 
 Keep the test sources and project file in `tests/` and let qmake and Make
 write their output to `build/checks/`. [Folder Structure](folder-structure.md)

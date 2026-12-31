@@ -1,0 +1,57 @@
+#pragma once
+
+#include <QWidget>
+
+class GalleryLibrary;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QMenu;
+class QPushButton;
+class QSlider;
+
+class GalleryView final : public QWidget
+{
+    Q_OBJECT
+public:
+    /*! Creates the searchable card grid and library controls. */
+    GalleryView(const GalleryLibrary &library, QMenu *fileMenu, QWidget *parent = nullptr);
+
+    /*! Shows a newly opened folder or the reason a folder could not be opened. */
+    void reload();
+
+    /*! Reapplies the query after an edit and restores the selected card. */
+    void refresh(int row);
+
+    /*! Returns the library rows in the visible result set. */
+    QList<int> results() const;
+
+    /*! Finds techniques containing a clicked label. */
+    void search(const QString &text);
+
+signals:
+    /*! Requests the detail page for a library row. */
+    void requested(int row);
+
+    /*! Requests a sample in an empty library or a retry after a failed open. */
+    void emptyAction();
+
+protected:
+    /*! Fits whole cards across the window as its size changes. */
+    void resizeEvent(QResizeEvent *event) override;
+
+private:
+    /*! Computes the column count and thumbnail geometry. */
+    void layoutCards();
+
+    const GalleryLibrary &m_library;
+    QPushButton *m_location;
+    QLineEdit *m_query;
+    QLabel *m_count;
+    QSlider *m_size;
+    QListWidget *m_cards;
+    QWidget *m_empty;
+    QLabel *m_message;
+    QPushButton *m_action;
+    QList<int> m_results;
+};

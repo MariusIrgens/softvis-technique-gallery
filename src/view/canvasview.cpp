@@ -1,13 +1,13 @@
 #include "canvasview.h"
 
+#include <QGraphicsPixmapItem>
 #include <QGraphicsScene>
-#include <QPalette>
 
 /*!
     \class CanvasView
-    \brief The CanvasView class displays graphics in the starter window.
+    \brief Displays one full figure with optional zoom and drag navigation.
 
-    Replace the example bars in setValues() with your own drawing code.
+    Each new figure starts fitted to the viewport.
 */
 
 CanvasView::CanvasView(QWidget *parent)
@@ -15,44 +15,42 @@ CanvasView::CanvasView(QWidget *parent)
 {
     setScene(new QGraphicsScene(this));
     setFrameShape(QFrame::NoFrame);
+    setBackgroundBrush(Qt::white);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setFocusPolicy(Qt::NoFocus);
 }
 
-void CanvasView::setValues(const QList<int> &values)
+void CanvasView::setImage(const QString &path)
 {
     scene()->clear();
+    const QPixmap image(path);
+    if (image.isNull())
+        scene()->addText(tr("Figure unavailable"));
+    else
+        scene()->addPixmap(image)->setTransformationMode(Qt::SmoothTransformation);
+    setSceneRect(scene()->itemsBoundingRect());
+    zoom(0);
+}
 
-    constexpr qreal barWidth = 28;
-    constexpr qreal barGap = 12;
-    constexpr qreal unitHeight = 12;
-    const auto brush = palette().highlight();
-    qreal x = 0;
-    for (int value : values) {
-        const qreal height = value * unitHeight;
-        const QRectF bar(x, -height, barWidth, height);
-        scene()->addRect(bar.normalized(), Qt::NoPen, brush);
-        x += barWidth + barGap;
-    }
-
-    fitDrawing();
+void CanvasView::zoom(int steps)
+{
+    m_steps = steps ? qBound(0, m_steps + steps, 6) : 0;
+    setDragMode(m_steps ? QGraphicsView::ScrollHandDrag : QGraphicsView::NoDrag);
+    fitImage();
 }
 
 void CanvasView::resizeEvent(QResizeEvent *event)
 {
     QGraphicsView::resizeEvent(event);
-    fitDrawing();
+    fitImage();
 }
 
-void CanvasView::fitDrawing()
+void CanvasView::fitImage()
 {
-    const QRectF drawing = scene()->itemsBoundingRect();
-    if (drawing.isEmpty()) {
-        resetTransform();
+    if (sceneRect().isEmpty())
         return;
-    }
-
-    constexpr qreal padding = 24;
-    setSceneRect(drawing.adjusted(-padding, -padding, padding, padding));
     fitInView(sceneRect(), Qt::KeepAspectRatio);
+    const auto factor = qPow(1.4, m_steps);
+    scale(factor, factor);
 }

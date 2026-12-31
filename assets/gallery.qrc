@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/gallery">
+        <file alias="vocabulary.json">Technique-Gallery-vocabulary.json</file>
+        <file alias="sample.json">../tests/fixtures/technique-gallery-extraction.json</file>
+        <file>sample/f1.png</file>
+        <file>sample/f2.png</file>
+    </qresource>
+</RCC>

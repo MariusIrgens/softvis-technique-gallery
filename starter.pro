@@ -1,9 +1,9 @@
-QT += widgets
+QT += widgets pdf pdfwidgets
 CONFIG += c++17
-TARGET = starter
+TARGET = technique-gallery
 
 # Set these values to give the release its own name and icon.
-APP_DISPLAY_NAME =
+APP_DISPLAY_NAME = "Technique Gallery"
 APP_ICON_PNG =
 # macx: ICON = $$quote($$PWD/assets/icons/starter.icns)
 
@@ -23,16 +23,30 @@ include(lib/app-branding.pri)
 # Relink after an edit that changes the selected Qt modules.
 PRE_TARGETDEPS += $$quote($$_PRO_FILE_)
 
+RESOURCES += assets/gallery.qrc
+
 SOURCES += \
-    src/model/sampledata.cpp \
-    src/view/canvasview.cpp \
     src/view/main.cpp \
-    src/view/mainwindow.cpp
+    src/model/gallerylibrary.cpp \
+    src/model/vocabulary.cpp \
+    src/view/canvasview.cpp \
+    src/view/carddelegate.cpp \
+    src/view/galleryview.cpp \
+    src/view/gallerystyle.cpp \
+    src/view/mainwindow.cpp \
+    src/view/techniquedetail.cpp \
+    src/view/techniqueeditor.cpp
 
 HEADERS += \
-    src/model/sampledata.h \
+    src/model/gallerylibrary.h \
+    src/model/vocabulary.h \
     src/view/canvasview.h \
-    src/view/mainwindow.h
+    src/view/carddelegate.h \
+    src/view/galleryview.h \
+    src/view/gallerystyle.h \
+    src/view/mainwindow.h \
+    src/view/techniquedetail.h \
+    src/view/techniqueeditor.h
 
 # Edit these targets to change what the Build buttons do.
 VISUAL_FIRST_RUN_TARGET = run

@@ -1,0 +1,64 @@
+#pragma once
+
+#include <QWidget>
+
+class CanvasView;
+class GalleryLibrary;
+class QHBoxLayout;
+class QLabel;
+class QPushButton;
+class QScrollArea;
+
+class TechniqueDetail final : public QWidget
+{
+    Q_OBJECT
+
+public:
+    /*! Creates a figure viewer and an independently scrollable explanation. */
+    explicit TechniqueDetail(GalleryLibrary &library, QWidget *parent = nullptr);
+
+    /*! Opens a technique at its cover in the gallery's current result set. */
+    void open(int row, const QList<int> &results);
+
+signals:
+    /*! Returns to the gallery with this row selected. */
+    void back(int row);
+
+    /*! Searches the gallery for a clicked vocabulary label. */
+    void tagRequested(const QString &label);
+
+private:
+    /*! Fills the side panel from the currently selected record. */
+    void showExplanation();
+
+    /*! Displays a figure, its caption and its page in the filmstrip. */
+    void showFigure(int index);
+
+    /*! Saves the displayed figure as the gallery cover. */
+    void setCover();
+
+    /*! Edits the selected record starting with summaries or tags. */
+    void edit(bool tagsFirst);
+
+    /*! Moves between techniques within the current query results. */
+    void moveTechnique(int offset);
+
+    GalleryLibrary &m_library;
+    QList<int> m_results;
+    int m_row = -1;
+    int m_index = -1;
+    QLabel *m_title;
+    QLabel *m_label;
+    QLabel *m_caption;
+    QLabel *m_position;
+    QPushButton *m_cover;
+    QPushButton *m_previous;
+    QPushButton *m_next;
+    QPushButton *m_earlier;
+    QPushButton *m_later;
+    QScrollArea *m_film;
+    QHBoxLayout *m_strip;
+    QList<QPushButton *> m_thumbnails;
+    CanvasView *m_canvas;
+    QScrollArea *m_explanation;
+};

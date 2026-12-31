@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "vocabularyRevision": 1,
+  "paper": {
+    "title": "Exploring Dependencies Across Packages",
+    "authors": ["Example Author"],
+    "venue": null,
+    "year": null
+  },
+  "figures": [
+    {
+      "id": "f1", "page": 3, "label": "Fig. 2",
+      "region": [0.07, 0.12, 0.86, 0.38],
+      "caption": "Package dependencies grouped by subsystem."
+    },
+    {
+      "id": "f2", "page": 4, "label": "Fig. 3b",
+      "region": [0.52, 0.20, 0.40, 0.30],
+      "caption": "The selected package and its outgoing dependencies."
+    }
+  ],
+  "techniques": [
+    {
+      "id": "t1",
+      "name": "Subsystem-grouped package matrix",
+      "kind": "individual",
+      "componentIds": [],
+      "figureIds": ["f1", "f2"],
+      "coverId": "f1",
+      "what": "Packages and directed dependencies extracted from source code.",
+      "why": "Identify which packages a selected package depends on.",
+      "how": "Rows and columns group packages by subsystem. A filled cell marks a dependency from its row to its column. Selecting a row highlights outgoing dependencies.",
+      "tags": {
+        "domain": ["source-code-comprehension-and-analysis"],
+        "datasetType": ["network"],
+        "source": ["source-code"],
+        "attributes": ["relational-properties", "structural-properties"],
+        "actionTarget": ["identify-dependencies"],
+        "generalization": ["adjacency-matrix"],
+        "marks": ["areas"],
+        "channels": ["spatial-region"],
+        "facet": ["none"],
+        "manipulate": ["select"],
+        "reduce": []
+      },
+      "evidence": [
+        {"page": 3, "section": "Matrix layout"},
+        {"page": 4, "section": "Selecting a package"}
+      ]
+    }
+  ],
+  "proposals": [],
+  "reviewIssues": [],
+  "noTechniqueReason": null
+}

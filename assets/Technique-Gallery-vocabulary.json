@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "categories": {
+    "domain": {
+      "label": "Domain",
+      "group": "Context",
+      "terms": {
+        "constraint-programming": "Constraint programming",
+        "debugging": "Debugging",
+        "education": "Education",
+        "issue-handling": "Issue handling",
+        "layout-algorithm": "Layout algorithm",
+        "modelling-and-design": "Modelling and design",
+        "parallel-programming": "Parallel programming",
+        "process-comprehension-and-analysis": "Process comprehension and analysis",
+        "runtime-comprehension-and-analysis": "Runtime comprehension and analysis",
+        "security-and-privacy": "Security and privacy",
+        "source-code-comprehension-and-analysis": "Source code comprehension and analysis",
+        "source-code-evolution": "Source code evolution",
+        "testing": "Testing",
+        "visualization-psychology-and-philosophy": "Visualization psychology and philosophy"
+      },
+      "legacyOnly": [
+        "layout-algorithm",
+        "visualization-psychology-and-philosophy",
+        "constraint-programming"
+      ],
+      "fromNotesOnly": [
+        "security-and-privacy",
+        "issue-handling",
+        "process-comprehension-and-analysis"
+      ]
+    },
+    "datasetType": {
+      "label": "Dataset Type",
+      "group": "What",
+      "terms": {
+        "network": "Network",
+        "table": "Table",
+        "tree": "Tree"
+      }
+    },
+    "source": {
+      "label": "Source",
+      "group": "What",
+      "terms": {
+        "algorithm": "Algorithm",
+        "design-or-documentation": "Design or documentation",
+        "hardware": "Hardware",
+        "hardware-monitors": "Hardware Monitors",
+        "issue-tracking": "Issue tracking",
+        "organization": "Organization",
+        "runtime": "Runtime",
+        "simulation": "Simulation",
+        "source-code": "Source code",
+        "system-logs": "System logs",
+        "user-interaction": "User interaction",
+        "version-control": "Version control"
+      },
+      "fromNotesOnly": [
+        "system-logs",
+        "user-interaction",
+        "issue-tracking",
+        "organization"
+      ]
+    },
+    "attributes": {
+      "label": "Attributes (Abstract)",
+      "group": "What",
+      "terms": {
+        "behavioral-metrics": "Behavioral metrics",
+        "change-history": "Change & history",
+        "line-level-properties": "Line-level properties",
+        "metadata": "Metadata",
+        "quality-metrics": "Quality metrics",
+        "relational-properties": "Relational properties",
+        "size": "Size",
+        "structural-properties": "Structural properties",
+        "structural-relationships": "Structural relationships",
+        "test-data": "Test data",
+        "user-interaction": "User interaction"
+      },
+      "fromNotesOnly": [
+        "quality-metrics",
+        "user-interaction"
+      ]
+    },
+    "actionTarget": {
+      "label": "Action-Target Pair",
+      "group": "Why",
+      "terms": {
+        "compare-distributions": "Compare Distributions",
+        "compare-trends": "Compare Trends",
+        "discover-change": "Discover Change",
+        "discover-paths": "Discover Paths",
+        "discover-topology": "Discover Topology",
+        "discover-trends": "Discover Trends",
+        "explore-change": "Explore Change",
+        "explore-dependencies": "Explore Dependencies",
+        "explore-paths": "Explore Paths",
+        "explore-structure": "Explore Structure",
+        "explore-topology": "Explore Topology",
+        "identify-dependencies": "Identify Dependencies",
+        "identify-outliers": "Identify Outliers",
+        "present-dependencies": "Present Dependencies",
+        "present-metadata": "Present Metadata",
+        "simplify-topology": "Simplify Topology",
+        "summarize-dependencies": "Summarize Dependencies",
+        "summarize-distributions": "Summarize Distributions",
+        "summarize-features": "Summarize Features",
+        "summarize-topology": "Summarize Topology"
+      }
+    },
+    "generalization": {
+      "label": "Generalization",
+      "group": "How",
+      "terms": {
+        "adjacency-matrix": "Adjacency matrix",
+        "bar-chart": "Bar chart",
+        "codes-as-lines": "Codes as lines",
+        "contour-diagram": "Contour diagram",
+        "event-plot": "Event plot",
+        "flow-graph": "Flow graph",
+        "fractal-figures": "Fractal figures",
+        "frequency-grid": "Frequency grid",
+        "h-tree": "H-tree",
+        "image-stepping": "Image stepping",
+        "line-based": "Line based",
+        "node-link-diagram": "Node-link diagram",
+        "parallel-node-link-graph": "Parallel node-link graph",
+        "runtime-activity-matrix": "Runtime activity matrix",
+        "sequence-diagram": "Sequence diagram",
+        "treemap": "Treemap",
+        "uml": "UML",
+        "uml-notation": "UML notation"
+      },
+      "fromNotesOnly": [
+        "codes-as-lines"
+      ]
+    },
+    "marks": {
+      "label": "Marks",
+      "group": "How",
+      "terms": {
+        "areas": "Areas",
+        "borders": "Borders",
+        "boxes": "Boxes",
+        "cylinders": "Cylinders",
+        "lines": "Lines",
+        "links": "Links",
+        "nodes": "Nodes",
+        "points": "Points",
+        "volumes": "Volumes"
+      },
+      "fromNotesOnly": [
+        "volumes"
+      ]
+    },
+    "channels": {
+      "label": "Channels",
+      "group": "How",
+      "terms": {
+        "angle": "Angle",
+        "area": "Area",
+        "color-brightness": "Color brightness",
+        "color-hue": "Color hue",
+        "color-saturation": "Color saturation",
+        "direction": "Direction",
+        "height": "Height",
+        "length": "Length",
+        "line-style": "Line style",
+        "link-thickness": "Link thickness",
+        "motion": "Motion",
+        "order": "Order",
+        "position": "Position",
+        "shape": "Shape",
+        "size": "Size",
+        "spatial-region": "Spatial region",
+        "temporal-position": "Temporal position",
+        "texture": "Texture",
+        "thickness": "Thickness",
+        "transparency": "Transparency",
+        "width": "Width",
+        "z": "Z"
+      }
+    },
+    "facet": {
+      "label": "Facet",
+      "group": "How",
+      "terms": {
+        "3d-juxtapose-small-multiples-same-view": "3D Juxtapose small multiples same view",
+        "3d-partition-same-view": "3D Partition same view",
+        "juxtapose": "Juxtapose",
+        "juxtapose-hierarchy": "Juxtapose hierarchy",
+        "juxtapose-multiform": "Juxtapose multiform",
+        "juxtapose-overview-detail": "Juxtapose overview/detail",
+        "juxtapose-small-multiples": "Juxtapose small multiples",
+        "none": "None",
+        "superimpose-embedded": "Superimpose embedded",
+        "superimpose-multiform": "Superimpose multiform",
+        "superimpose-similar": "Superimpose similar"
+      },
+      "fromNotesOnly": [
+        "superimpose-similar",
+        "superimpose-multiform"
+      ]
+    },
+    "manipulate": {
+      "label": "Manipulate",
+      "group": "How",
+      "terms": {
+        "animate": "Animate",
+        "annotate": "Annotate",
+        "change": "Change",
+        "create": "Create",
+        "move": "Move",
+        "none": "None",
+        "pan": "Pan",
+        "rotate": "Rotate",
+        "scale": "Scale",
+        "select": "Select",
+        "zoom": "Zoom",
+        "zoom-geometric": "Zoom geometric",
+        "zoom-semantic": "Zoom semantic"
+      }
+    },
+    "reduce": {
+      "label": "Reduce",
+      "group": "How",
+      "terms": {
+        "aggregate": "Aggregate",
+        "filter": "Filter",
+        "none": "None"
+      }
+    }
+  }
+}

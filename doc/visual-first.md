@@ -2,10 +2,9 @@
 
 Visual First opens a project folder and lets you browse its source, inspect
 its C++ architecture, compare it with a local Git commit, and build the app.
-Edit the project with your coding assistant in that folder. The generated
-app starts with a blank canvas and a **Show example** button that draws
-sample bars. The controls below belong to the Visual First workbench.
-[Starter window](folder-structure.md#starter-window)
+Edit the project with your coding assistant in that folder. Building this
+project opens [Technique Gallery](folder-structure.md#gallery-window).
+The controls below belong to the Visual First workbench.
 
 ## Open and build a project
 
@@ -17,11 +16,11 @@ sample bars. The controls below belong to the Visual First workbench.
 | **Console** | Read the latest 100 numbered messages, including scan timings, build progress, and Git errors. Drag the divider below it to resize it. |
 | **Settings → Build Tools…** | Detect or choose a local Qt 6 kit and Make. Save the executable paths for the next build or scan, or copy the terminal status command. |
 | **Build → Build & Run** | Run the open project's qmake build and launch the resulting app. |
-| **Build → Package Release** | Run the project's release packaging target for this machine. The starter places packages in `build/packages/` and writes build logs to `build/logs/`. |
+| **Build → Package Release** | Run the project's release packaging target for this machine. Find packages in `build/packages/` and build logs in `build/logs/`. |
 | **Debug → Export Compiler Commands** | Save the compiler arguments used by the published scan to `build/exports/`. The Console reports the saved path. |
 | **Debug → Export Record Results** | Save the published results of all three constraint checks to `build/exports/`. |
 
-The starter's `starter.pro` defines the build and packaging targets. Use the build
+`starter.pro` defines the build and packaging targets. Use the build
 guide to run or customize the same commands from a terminal.
 [Build and Package](build.md)
 

@@ -1,23 +1,34 @@
 #pragma once
 
-#include "model/sampledata.h"
+#include "model/gallerylibrary.h"
 
 #include <QMainWindow>
 
-class CanvasView;
+class GalleryView;
+class QStackedWidget;
+class TechniqueDetail;
 
 class MainWindow final : public QMainWindow
 {
     Q_OBJECT
 
 public:
-    /*! Creates the toolbar and empty canvas. */
-    explicit MainWindow(QWidget *parent = nullptr);
+    /*! Opens the selected library using an optional isolated settings directory. */
+    explicit MainWindow(const QString &settingsFolder = {}, QWidget *parent = nullptr);
 
 private:
-    /*! Shows or clears the example when the toolbar action is toggled. */
-    void setExampleVisible(bool visible);
+    /*! Asks for a new or existing library directory. */
+    void chooseLibrary(bool create);
 
-    SampleData m_sampleData;
-    CanvasView *m_canvas;
+    /*! Displays the active library after a successful switch or first launch. */
+    void showLibrary();
+
+    /*! Offers a recovery action for an unavailable library or an empty collection. */
+    void handleEmpty();
+
+    GalleryLibrary m_library;
+    QStackedWidget *m_pages;
+    GalleryView *m_gallery;
+    TechniqueDetail *m_detail;
+    QAction *m_reveal;
 };

@@ -73,9 +73,10 @@ mkdir -p build
 )
 ```
 
-The executable is `build/app/starter` on Linux. The application bundle is
-`build/app/starter.app` on macOS. The output name comes from `TARGET` in
-`starter.pro`. The project file sets the output directories with `DESTDIR`,
+The executable is `build/app/technique-gallery` on Linux. The application
+bundle is `build/app/Technique Gallery.app` on macOS. In `starter.pro`,
+`TARGET` sets the executable name and `APP_DISPLAY_NAME` sets the bundle
+name. The project file sets the output directories with `DESTDIR`,
 `OBJECTS_DIR`, and `MOC_DIR`. [qmake variables](https://doc.qt.io/qt-6/qmake-variable-reference.html)
 
 ## Compiler settings for scans
