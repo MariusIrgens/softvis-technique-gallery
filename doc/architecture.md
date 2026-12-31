@@ -37,8 +37,11 @@ read model data and compute geometry for views to draw.
 
 `MainWindow` shares one `GalleryLibrary` between the gallery and detail
 views. Save edits through the library so it can validate them before
-writing the paper record. When adding or renaming classes, update
-`SOURCES` and `HEADERS` in `starter.pro` and the test project.
+writing the paper record. Group classes that change together. Keep
+common storage and validation independent of import and sharing.
+When adding or renaming application classes, update `SOURCES` and
+`HEADERS` in [`src/gallery.pri`](../src/gallery.pri), which both
+qmake projects include. Test classes belong in `tests/starter-checks.pro`.
 [Gallery window](folder-structure.md#gallery-window)
 
 Compile the app from the Build tab or use the terminal commands in the

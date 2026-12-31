@@ -1,9 +1,9 @@
 #include "reviewserver.h"
-#include "gallerylibrary.h"
+#include "model/library/gallerylibrary.h"
+#include "model/library/paperstore.h"
+#include "model/library/tagexplorer.h"
 #include "paperreview.h"
-#include "paperstore.h"
 #include "reviewtools.h"
-#include "tagexplorer.h"
 
 #include <QFileInfo>
 #include <QFutureWatcher>

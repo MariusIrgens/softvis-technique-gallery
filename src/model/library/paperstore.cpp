@@ -1,6 +1,6 @@
 #include "paperstore.h"
-#include "extractioncontract.h"
-#include "vocabularygrowth.h"
+#include "model/schema/extractioncontract.h"
+#include "model/schema/vocabularygrowth.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>

@@ -1,7 +1,7 @@
 #include "importqueue.h"
 #include "codexrequest.h"
+#include "model/library/paperstore.h"
 #include "paperreviewer.h"
-#include "paperstore.h"
 
 #include <QDir>
 #include <QEventLoop>

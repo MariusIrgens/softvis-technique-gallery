@@ -1,5 +1,5 @@
 #include "codexdialog.h"
-#include "gallerystyle.h"
+#include "view/gallerystyle.h"
 
 #include <QComboBox>
 #include <QFileDialog>

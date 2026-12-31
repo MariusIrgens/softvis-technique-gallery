@@ -11,8 +11,16 @@ below. [Project Architecture](architecture.md)
 ├── lib/                  qmake helpers for app names and icons
 ├── secrets/              Local credentials and runtime configuration, ignored by Git
 ├── src/
+│   ├── gallery.pri       Class and resource list shared by both qmake projects
 │   ├── model/            Application data and domain logic
-│   └── view/             Qt UI, drawing, interaction, and layouts
+│   │   ├── schema/       Vocabulary, classification and extraction rules
+│   │   ├── library/      Storage, saved papers and tag queries
+│   │   ├── imports/      PDF jobs, reviewers and Codex requests
+│   │   └── sharing/      Research chat, gallery commands and MCP
+│   └── view/             Entry point, window, sharing bar and shared styling
+│       ├── gallery/      Card grid, tag sidebar and matrix
+│       ├── papers/       Import settings, processing and PDF viewer
+│       └── technique/    Technique detail, figure canvas and editing
 ├── tests/                Qt Test sources and a dedicated qmake project
 ├── starter.pro           Application build and Build tab targets
 └── build/                Local build output, ignored by Git
@@ -30,47 +38,57 @@ below. [Project Architecture](architecture.md)
 
 Use the header filename for includes within the same directory. For
 includes across directories, use a path relative to `src/`, such as
-`#include "model/itemcollection.h"`.
+`#include "model/library/gallerylibrary.h"`.
 
 The template creates an empty `secrets/` directory and adds `/secrets/` to
 `.gitignore`. Keep local runtime values there and keep all paths in
 `src/` and `tests/` eligible for Git tracking.
 
+## Model responsibilities
+
+| Folder | Classes and responsibilities |
+| --- | --- |
+| [schema](../src/model/schema/) | `Vocabulary` interprets categories. `VocabularyGrowth` resolves proposed terms and checks revisions. `ExtractionContract` builds prompts and validates responses and figure regions. |
+| [library](../src/model/library/) | `GalleryLibrary` owns the open library, records and edits. `PaperStore` manages durable jobs and publishes papers. `TagExplorer` indexes saved cards for the gallery and research chats. |
+| [imports](../src/model/imports/) | `ImportQueue` coordinates `PaperReviewer` threads. Each reviewer prepares one PDF and runs its own `CodexRequest`. `CodexSettings` and `CodexCatalog` manage local preferences and model discovery. |
+| [sharing](../src/model/sharing/) | `GalleryCommand` and `McpServer` use `ReviewClient` to query the window. `ReviewEndpoint` handles discovery, `ReviewTools` defines the operations, `ReviewServer` manages access and `PaperReview` prepares results. |
+
+Imports and sharing both use the library and schema. The library uses
+the schema. Keep the schema independent of storage and the two Codex
+workflows. For example, a new tag query shared by the UI and CLI belongs
+in `TagExplorer`, while a new transport option belongs in sharing.
+
 ## Gallery window
 
 `src/view/mainwindow.cpp` opens the remembered library or the first-run
-sample through `src/model/gallerylibrary.cpp`. `GalleryView` displays one
-card per technique. Opening a card switches to `TechniqueDetail`, which
-uses `CanvasView` to show a figure and `TechniqueEditor` for edits.
+sample through `src/model/library/gallerylibrary.cpp`. The window connects
+the views and hosts `ReviewBar`. `GalleryStyle` supplies shared controls
+and colors.
+
+- [gallery](../src/view/gallery/) contains `GalleryView` and `CardDelegate`.
+  The view owns the active filters. `TagSidebar` and `TagMatrix` display
+  the counts from the same `TagExplorer` and report the user's choices.
+- [technique](../src/view/technique/) contains `TechniqueDetail`, which
+  uses `CanvasView` to show a figure and `TechniqueEditor` for edits.
+- [papers](../src/view/papers/) contains `CodexDialog` for extraction
+  settings, `PapersDialog` for processing and recovery, and `PdfViewer`
+  for source navigation from either a paper or a technique.
 
 `assets/gallery.qrc` bundles the seed vocabulary, two sample figures,
 the offline response in `tests/fixtures/`, extraction instructions and
-the extraction and connection test schemas. `ImportQueue` coordinates
-the managed PDF copies and parallel `PaperReviewer` threads. Each
-reviewer prepares one PDF and runs its own `CodexRequest`.
-`VocabularyGrowth` resolves terms at
-publication and when opening a library with earlier suggestions.
-`PaperStore` preserves backups for these automatic updates.
-`PapersDialog` and `PdfViewer` provide
-processing details and source navigation. Editable records live in the
+the extraction and connection test schemas. Editable records live in the
 [selected library](technique-gallery.md#one-library-for-development-and-packaged-builds).
 
 For [research chats](codex-review.md), `src/view/main.cpp` selects the
 headless `GalleryCommand` for `gallery` queries or `McpServer` for the optional
-`--mcp` interface. Both use `ReviewClient` to query the window. In a normal window,
-`ReviewBar` shows the pairing controls. Under `src/model/`, `ReviewEndpoint`
-handles private discovery, `ReviewTools` defines the ten schemas,
-`ReviewServer` manages authorization and `PaperReview` prepares results.
-
-`TagExplorer` builds a temporary index from `GalleryLibrary` for the
-[Stage 3](technique-gallery.md#try-stage-3) sidebar, matrix and tag tools.
-`GalleryView` owns the active filters. `TagSidebar` and `TagMatrix` display
-the model's counts and report the user's choices.
+`--mcp` interface.
 
 ## Local builds
 
 The generated Makefile and compiled app live under `build/`. Edit
-`starter.pro` for changes to the build and its targets. [Build and Package](build.md)
+[`src/gallery.pri`](../src/gallery.pri) to add or move application classes
+in both builds. Edit `starter.pro` for changes to the application entry
+point, build and package targets. [Build and Package](build.md)
 
 ## Release packages
 

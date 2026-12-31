@@ -1,12 +1,12 @@
 #include "mainwindow.h"
-#include "codexdialog.h"
 #include "gallerystyle.h"
-#include "galleryview.h"
-#include "model/paperstore.h"
-#include "papersdialog.h"
-#include "pdfviewer.h"
+#include "model/library/paperstore.h"
 #include "reviewbar.h"
-#include "techniquedetail.h"
+#include "view/gallery/galleryview.h"
+#include "view/papers/codexdialog.h"
+#include "view/papers/papersdialog.h"
+#include "view/papers/pdfviewer.h"
+#include "view/technique/techniquedetail.h"
 
 #include <QApplication>
 #include <QBoxLayout>

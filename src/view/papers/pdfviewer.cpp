@@ -1,5 +1,5 @@
 #include "pdfviewer.h"
-#include "gallerystyle.h"
+#include "view/gallerystyle.h"
 
 #include <QBoxLayout>
 #include <QLabel>

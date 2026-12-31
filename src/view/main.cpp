@@ -1,6 +1,6 @@
 #include "mainwindow.h"
-#include "model/gallerycommand.h"
-#include "model/mcpserver.h"
+#include "model/sharing/gallerycommand.h"
+#include "model/sharing/mcpserver.h"
 
 #include <QApplication>
 

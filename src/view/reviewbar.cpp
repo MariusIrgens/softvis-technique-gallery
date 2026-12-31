@@ -1,7 +1,7 @@
 #include "reviewbar.h"
 #include "gallerystyle.h"
-#include "model/gallerylibrary.h"
-#include "model/reviewserver.h"
+#include "model/library/gallerylibrary.h"
+#include "model/sharing/reviewserver.h"
 
 #include <QApplication>
 #include <QBoxLayout>

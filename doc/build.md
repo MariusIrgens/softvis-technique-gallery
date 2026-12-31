@@ -62,7 +62,9 @@ run detection again. [Qt Setup and Modules](libraries.md)
 
 Run this from the project root. Coding agents can use it to check that
 changes compile. Rerun qmake after editing `starter.pro`. Use a separate
-build directory when switching Qt kits.
+build directory when switching Qt kits. Both targets include
+[`src/gallery.pri`](../src/gallery.pri). Rerun qmake for each target
+after changing the shared class list.
 
 ```sh
 mkdir -p build
@@ -83,8 +85,9 @@ name. The project file sets the output directories with `DESTDIR`,
 
 Visual First collects compiler commands from the native qmake build when
 scanning. It uses the app target's settings for application sources and
-the test target's settings for tests, including Qt Test. Keep the source
-lists in `starter.pro` and `tests/starter-checks.pro` current. The scanner
+the test target's settings for tests, including Qt Test. Keep the shared
+sources in `src/gallery.pri` and the target-specific sources in `starter.pro`
+and `tests/starter-checks.pro` current. The scanner
 can prepare missing Makefiles through the selected Qt kit and keeps the
 resolved commands in memory for later scans. [Tests](tests.md)
 
@@ -107,7 +110,8 @@ Both targets are defined at the end of `starter.pro`.
 | To change | Edit in `starter.pro` |
 | --- | --- |
 | Qt modules | `QT` near the top of the project file |
-| Compiler flags, source files, or target name | The application settings |
+| Compiler flags, entry point, or target name | The application settings |
+| Shared application classes and resources | `src/gallery.pri` |
 | Release display name | `APP_DISPLAY_NAME` |
 | Release icon | `APP_ICON_PNG` on Linux and `ICON` on macOS |
 | App arguments or working directory | `RUN_ARGUMENTS` or `RUN_DIRECTORY` |

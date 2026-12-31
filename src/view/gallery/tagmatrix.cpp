@@ -1,6 +1,6 @@
 #include "tagmatrix.h"
-#include "gallerystyle.h"
-#include "model/tagexplorer.h"
+#include "model/library/tagexplorer.h"
+#include "view/gallerystyle.h"
 
 #include <QBoxLayout>
 #include <QComboBox>

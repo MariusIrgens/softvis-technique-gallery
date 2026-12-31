@@ -1,5 +1,5 @@
 #include "codexrequest.h"
-#include "extractioncontract.h"
+#include "model/schema/extractioncontract.h"
 
 #include <QElapsedTimer>
 #include <QFile>

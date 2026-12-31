@@ -1,6 +1,6 @@
 #include "gallerylibrary.h"
+#include "model/schema/vocabularygrowth.h"
 #include "paperstore.h"
-#include "vocabularygrowth.h"
 
 #include <QDateTime>
 #include <QDir>

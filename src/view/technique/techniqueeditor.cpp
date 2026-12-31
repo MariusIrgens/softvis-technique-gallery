@@ -1,6 +1,6 @@
 #include "techniqueeditor.h"
-#include "gallerystyle.h"
-#include "model/gallerylibrary.h"
+#include "model/library/gallerylibrary.h"
+#include "view/gallerystyle.h"
 
 #include <QBoxLayout>
 #include <QJsonArray>

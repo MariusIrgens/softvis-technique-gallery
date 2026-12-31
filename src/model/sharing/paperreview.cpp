@@ -1,7 +1,7 @@
 #include "paperreview.h"
-#include "extractioncontract.h"
+#include "model/schema/extractioncontract.h"
+#include "model/schema/vocabulary.h"
 #include "reviewtools.h"
-#include "vocabulary.h"
 
 #include <QBuffer>
 #include <QFileInfo>

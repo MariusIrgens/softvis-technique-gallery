@@ -1,7 +1,7 @@
 #pragma once
 
-#include "model/codexcatalog.h"
-#include "model/importqueue.h"
+#include "model/imports/codexcatalog.h"
+#include "model/imports/importqueue.h"
 
 #include <QDialog>
 

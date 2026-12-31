@@ -1,9 +1,9 @@
 #include "techniquedetail.h"
 #include "canvasview.h"
-#include "gallerystyle.h"
-#include "pdfviewer.h"
+#include "model/library/gallerylibrary.h"
 #include "techniqueeditor.h"
-#include "model/gallerylibrary.h"
+#include "view/gallerystyle.h"
+#include "view/papers/pdfviewer.h"
 
 #include <QBoxLayout>
 #include <QJsonArray>

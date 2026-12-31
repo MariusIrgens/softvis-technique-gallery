@@ -1,9 +1,9 @@
 #include "paperreviewer.h"
 #include "codexrequest.h"
-#include "extractioncontract.h"
-#include "paperstore.h"
-#include "vocabulary.h"
-#include "vocabularygrowth.h"
+#include "model/library/paperstore.h"
+#include "model/schema/extractioncontract.h"
+#include "model/schema/vocabulary.h"
+#include "model/schema/vocabularygrowth.h"
 
 #include <QFileInfo>
 #include <QJsonArray>

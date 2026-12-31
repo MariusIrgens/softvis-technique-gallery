@@ -1,7 +1,7 @@
 #include "reviewtools.h"
-#include "extractioncontract.h"
+#include "model/library/tagexplorer.h"
+#include "model/schema/extractioncontract.h"
 #include "reviewendpoint.h"
-#include "tagexplorer.h"
 
 /*!
     \class ReviewTools

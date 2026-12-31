@@ -1,6 +1,6 @@
 #pragma once
 
-#include "vocabulary.h"
+#include "model/schema/vocabulary.h"
 
 #include <QLockFile>
 #include <memory>

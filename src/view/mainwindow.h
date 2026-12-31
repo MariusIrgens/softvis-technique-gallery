@@ -1,8 +1,8 @@
 #pragma once
 
-#include "model/gallerylibrary.h"
-#include "model/importqueue.h"
-#include "model/reviewserver.h"
+#include "model/library/gallerylibrary.h"
+#include "model/imports/importqueue.h"
+#include "model/sharing/reviewserver.h"
 
 #include <QMainWindow>
 

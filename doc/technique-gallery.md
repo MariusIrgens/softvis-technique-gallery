@@ -625,8 +625,9 @@ record in `paper.json.previous`. Follow the
 
 - Keep domain data, classification, validation, storage and job state in
   `src/model/`. Keep widgets, interaction, drawing and layout in `src/view/`.
-  Maintain the source lists in [starter.pro](../starter.pro) and the
-  [Qt Test project](../tests/starter-checks.pro).
+  Maintain the shared class list in [src/gallery.pri](../src/gallery.pri).
+  [starter.pro](../starter.pro) and the [Qt Test project](../tests/starter-checks.pro)
+  each add their own entry point.
 - Use `QPdfDocument` for local text extraction and page rendering and
   `QPdfView` for source navigation. Both modules passed the
   [PDF check](tests.md) on Apple Silicon with Qt 6.12.1 and Homebrew

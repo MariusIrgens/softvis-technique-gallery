@@ -1,10 +1,10 @@
 #include "galleryview.h"
 #include "carddelegate.h"
-#include "gallerystyle.h"
-#include "model/gallerylibrary.h"
-#include "model/tagexplorer.h"
+#include "model/library/gallerylibrary.h"
+#include "model/library/tagexplorer.h"
 #include "tagmatrix.h"
 #include "tagsidebar.h"
+#include "view/gallerystyle.h"
 
 #include <QBoxLayout>
 #include <QComboBox>

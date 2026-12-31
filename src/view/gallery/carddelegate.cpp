@@ -1,5 +1,5 @@
 #include "carddelegate.h"
-#include "model/gallerylibrary.h"
+#include "model/library/gallerylibrary.h"
 
 #include <QFileInfo>
 #include <QImageReader>

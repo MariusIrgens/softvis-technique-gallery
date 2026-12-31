@@ -24,7 +24,20 @@ mkdir -p build/checks
 )
 ```
 
-To run just one check, pass its method name to the executable.
+The [test runner](../tests/main.cpp) runs four Qt Test classes. Use
+`-functions` to list the methods. Pass one or more names to run just those
+checks, including methods from different suites in a single command.
+
+| Suite | Responsibility |
+| --- | --- |
+| [LibraryChecks](../tests/librarychecks.cpp) | Storage, vocabulary and tag queries |
+| [GalleryChecks](../tests/gallerychecks.cpp) | Browsing, editing, widget appearance and PDF navigation |
+| [ImportChecks](../tests/importchecks.cpp) | Extraction, simulated Codex, parallel reviewers and recovery |
+| [SharingChecks](../tests/sharingchecks.cpp) | Shared records, consent, CLI, MCP and connection lifetime |
+
+Each suite prints its own totals. When several suites run, `-o report.xml,xml`
+writes one file per suite, such as `report.LibraryChecks.xml`. A single
+suite keeps the requested filename.
 
 ```sh
 ./build/checks/app/starter-checks browseSample
@@ -132,18 +145,19 @@ CLI preferences out of the repository.
 
 ## Add a check
 
-1. Add a method under `private slots:` in `tests/starterchecks.h` and
-   implement it in `tests/starterchecks.cpp`. Use assertions such as
+1. Choose the suite for the behavior. Add a uniquely named method under
+   `private slots:` in its header and implement it in the matching
+   `.cpp` file. Use assertions such as
    `QCOMPARE` to compare a result with its expected value.
-2. If you add test files or need another application class, list its
-   source and header in `tests/starter-checks.pro`. Application source
-   paths are relative to `tests/`, such as `../src/model/itemcollection.cpp`.
-   Rerun qmake after editing the test project file.
+2. For a new suite, add its source and header to `tests/starter-checks.pro`
+   and an instance to the suite list in `tests/main.cpp`. Add application
+   classes to `src/gallery.pri` for both targets. Rerun qmake after
+   changing either file list.
 3. Run the relevant check while developing and run the test executable
    again after the change. Report the commands run and their results when
    handing off the work.
 
-The suite uses `QTEST_MAIN` for both model and widget checks.
+The runner uses one `QApplication` and calls `QTest::qExec` for each suite.
 [Qt Test](https://doc.qt.io/qt-6/qttest-index.html)
 
 Keep the test sources and project file in `tests/` and let qmake and Make

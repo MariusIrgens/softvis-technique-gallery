@@ -1,8 +1,8 @@
 #include "papersdialog.h"
-#include "gallerystyle.h"
-#include "model/importqueue.h"
-#include "model/paperstore.h"
+#include "model/imports/importqueue.h"
+#include "model/library/paperstore.h"
 #include "pdfviewer.h"
+#include "view/gallerystyle.h"
 
 #include <QBoxLayout>
 #include <QJsonArray>
