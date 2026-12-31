@@ -34,7 +34,6 @@ MainWindow::MainWindow(const QString &settingsFolder, QWidget *parent)
     : QMainWindow(parent), m_library(settingsFolder), m_review(m_library, [this] { return reviewContext(); })
 {
     setWindowTitle(tr("Technique Gallery"));
-    setWindowIcon(GalleryStyle::icon("grid"));
     setMinimumSize(795, 545);
     resize(1100, 750);
     setStyleSheet(GalleryStyle::sheet());

@@ -2,10 +2,10 @@ QT += widgets pdf pdfwidgets network concurrent
 CONFIG += c++17
 TARGET = technique-gallery
 
-# Set these values to give the release its own name and icon.
+# Use the same artwork in development and release builds.
 APP_DISPLAY_NAME = "Technique Gallery"
-APP_ICON_PNG =
-# macx: ICON = $$quote($$PWD/assets/icons/starter.icns)
+APP_ICON_PNG = $$quote($$PWD/assets/icons/technique-gallery.png)
+macx: ICON = $$quote($$PWD/assets/icons/technique-gallery.icns)
 
 # The Build tab supplies the requested action before qmake reads this file.
 !isEmpty(VISUAL_FIRST_ACTION): CONFIG -= debug_and_release debug_and_release_target

@@ -3,6 +3,7 @@
 #include "model/sharing/mcpserver.h"
 
 #include <QApplication>
+#include <QIcon>
 
 /*! Opens Technique Gallery and starts the Qt event loop. */
 int main(int argc, char *argv[])
@@ -20,6 +21,10 @@ int main(int argc, char *argv[])
     }
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Technique Gallery"));
+#ifndef Q_OS_MACOS
+    // The macOS bundle already supplies the Dock with a multi-resolution icon.
+    app.setWindowIcon(QIcon(QStringLiteral(":/gallery/icons/technique-gallery.png")));
+#endif
     MainWindow window;
     window.show();
     return app.exec();

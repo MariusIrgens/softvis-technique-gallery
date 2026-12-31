@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Technique Gallery</title>
+  <defs>
+    <path id="plate" d="M388 100 H636
+      C736 100 786 100 834 130 C859 146 878 165 894 190 C924 238 924 288 924 388
+      V636 C924 736 924 786 894 834 C878 859 859 878 834 894 C786 924 736 924 636 924
+      H388 C288 924 238 924 190 894 C165 878 146 859 130 834 C100 786 100 736 100 636
+      V388 C100 288 100 238 130 190 C146 165 165 146 190 130 C238 100 288 100 388 100 Z"/>
+    <linearGradient id="porcelain" x1="34%" y1="0%" x2="66%" y2="100%">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".55" stop-color="#f6fafb"/>
+      <stop offset="1" stop-color="#d9e5eb"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".6" stop-color="#ffffff" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#97adb9" stop-opacity=".65"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="28%" y1="0%" x2="72%" y2="100%">
+      <stop stop-color="#0e9186"/>
+      <stop offset=".55" stop-color="#066d67"/>
+      <stop offset="1" stop-color="#005456"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="28%" y1="0%" x2="72%" y2="100%">
+      <stop stop-color="#65ddc2"/>
+      <stop offset=".55" stop-color="#40b5a6"/>
+      <stop offset="1" stop-color="#15978f"/>
+    </linearGradient>
+    <linearGradient id="glint" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".52"/>
+      <stop offset=".36" stop-color="white" stop-opacity="0"/>
+      <stop offset="1" stop-color="#002529" stop-opacity=".18"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <filter id="contact" x="-20%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <!-- The six cells of GalleryStyle's grid, scaled from its 11-unit pitch. -->
+    <rect id="cell" width="180" height="180" rx="40"/>
+    <g id="dark">
+      <use xlink:href="#cell" x="202" y="202"/>
+      <use xlink:href="#cell" x="422" y="422"/>
+      <use xlink:href="#cell" x="202" y="642"/>
+      <use xlink:href="#cell" x="642" y="642"/>
+    </g>
+    <g id="light">
+      <use xlink:href="#cell" x="422" y="202"/>
+      <use xlink:href="#cell" x="642" y="422"/>
+    </g>
+    <g id="matrix">
+      <use xlink:href="#dark"/>
+      <use xlink:href="#light"/>
+    </g>
+  </defs>
+  <use xlink:href="#plate" y="16" fill="#0b202c" opacity=".24" filter="url(#soft)"/>
+  <use xlink:href="#plate" y="3" fill="#0b202c" opacity=".22" filter="url(#contact)"/>
+  <use xlink:href="#plate" fill="url(#porcelain)" stroke="url(#rim)" stroke-width="4"/>
+  <use xlink:href="#matrix" y="16" fill="#003e41" opacity=".24" filter="url(#soft)"/>
+  <use xlink:href="#matrix" y="8" fill="#003739" opacity=".32" filter="url(#contact)"/>
+  <use xlink:href="#dark" y="5" fill="#01484c"/>
+  <use xlink:href="#light" y="5" fill="#187e78"/>
+  <g transform="translate(0 -4)" stroke="url(#glint)" stroke-width="3">
+    <use xlink:href="#dark" fill="url(#teal)"/>
+    <use xlink:href="#light" fill="url(#mint)"/>
+  </g>
+</svg>

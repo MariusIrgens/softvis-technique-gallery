@@ -122,22 +122,38 @@ Both targets are defined at the end of `starter.pro`.
 
 ## Set the release name and icon
 
-Store your artwork in `assets/icons/` and set the paths near the top of
-`starter.pro`. `TARGET` names the executable and release files.
+The [editable icon](../assets/icons/technique-gallery.svg) uses the six
+teal cells from the gallery header. The rendered files are checked in.
+In `starter.pro`, `TARGET` names the executable and release files.
 `APP_DISPLAY_NAME` names the Linux launcher and the macOS `.app` bundle.
-For example, the following settings create a release for **Layout Lab**.
 
 ```qmake
-TARGET = layout-lab
-APP_DISPLAY_NAME = "Layout Lab"
-APP_ICON_PNG = $$quote($$PWD/assets/icons/layout-lab.png)
-macx: ICON = $$quote($$PWD/assets/icons/layout-lab.icns)
+TARGET = technique-gallery
+APP_DISPLAY_NAME = "Technique Gallery"
+APP_ICON_PNG = $$quote($$PWD/assets/icons/technique-gallery.png)
+macx: ICON = $$quote($$PWD/assets/icons/technique-gallery.icns)
 ```
 
-The Linux packager reads the PNG for the AppImage launcher. On macOS, qmake
-embeds the `.icns` for Finder and the Dock. To show the same icon in the
-running Qt app, add it to a Qt resource file and call `setWindowIcon()` in
-`src/view/main.cpp`. [Qt application icons](https://doc.qt.io/qt-6/appicon.html)
+The Linux launcher and Qt windows use the 512-pixel PNG. On macOS, qmake
+embeds the multi-resolution `.icns` for Finder and the Dock. The app leaves
+that icon in place when it starts.
+
+After changing the SVG, regenerate the assets on macOS using
+`rsvg-convert` and `iconutil` from the project root. These tools are
+only needed when changing the artwork. Then rerun qmake and Make.
+
+```sh
+set -e
+base=assets/icons/technique-gallery
+icons=build/icons/technique-gallery.iconset
+mkdir -p "$icons"
+for size in 16 32 128 256 512; do
+    rsvg-convert -w "$size" "$base.svg" -o "$icons/icon_${size}x${size}.png"
+    rsvg-convert -w "$((size * 2))" "$base.svg" -o "$icons/icon_${size}x${size}@2x.png"
+done
+cp "$icons/icon_512x512.png" "$base.png"
+iconutil -c icns "$icons" -o "$base.icns"
+```
 
 ## Run the Build targets from a terminal
 

@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/gallery">
+        <file>icons/technique-gallery.png</file>
         <file>extraction-schema.json</file>
         <file>probe-schema.json</file>
         <file>extraction-prompt.txt</file>
